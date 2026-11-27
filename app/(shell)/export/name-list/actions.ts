@@ -23,7 +23,7 @@ export async function fetchNameListStudents(classroomId: string) {
     throw new Error('ไม่พบห้องเรียน')
   }
 
-  const [{ data: year }, { data: school }, { data: students }] = await Promise.all([
+  const [yearResult,schoolResult,studentResult] = await Promise.all([
     db.from('academic_years').select('year_be').eq('id', classroom.academic_year_id).maybeSingle(),
     db.from('schools').select('name').eq('id', session.schoolId).maybeSingle(),
     db.from('students')
@@ -32,6 +32,10 @@ export async function fetchNameListStudents(classroomId: string) {
       .order('student_number'),
   ])
 
+  for (const result of [yearResult, schoolResult, studentResult]) {
+    if (result.error) throw Error('โหลดข้อมูลรายชื่อนักเรียนไม่สำเร็จ กรุณาลองใหม่')
+  }
+  const year = yearResult.data, school = schoolResult.data, students = studentResult.data
   return {
     schoolName: school?.name || 'โรงเรียน',
     yearBe: year?.year_be || 0,

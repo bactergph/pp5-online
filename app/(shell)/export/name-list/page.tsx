@@ -22,6 +22,11 @@ export default function NameListExportPage() {
   const [loading, setLoading] = useState(true)
   const [queued, setQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [withScores,setWithScores]=useState(false)
+  const [scoreColumns,setScoreColumns]=useState(20)
+  const [orientation,setOrientation]=useState<'portrait'|'landscape'>('portrait')
+  const [semester,setSemester]=useState('')
+  const [subjectName,setSubjectName]=useState('')
   const [lastLabel, setLastLabel] = useState<string | null>(null)
 
   useEffect(() => {
@@ -35,7 +40,10 @@ export default function NameListExportPage() {
         setYears(nextYears)
         setClassrooms(nextClassrooms)
         const active = nextYears.find(y => y.is_active) || nextYears[0]
-        setYearId(active?.id || '')
+        const requested=new URLSearchParams(window.location.search)
+        const requestedRoom=nextClassrooms.find(c=>c.id===requested.get('classroom'))
+        setYearId(requestedRoom?.academic_year_id||nextYears.find(y=>y.id===requested.get('year'))?.id||active?.id||'')
+        if(requestedRoom){setLevel(requestedRoom.level);setClassroomId(requestedRoom.id)}
       })
       .catch((err: Error) => {
         if (alive) setError(err.message || 'โหลดข้อมูลไม่สำเร็จ')
@@ -78,7 +86,7 @@ export default function NameListExportPage() {
     }
 
     const roomId = classroomId
-    const label = `รายชื่อ ${selectedClassroom.level}/${selectedClassroom.room}`
+    const label = `รายชื่อ ${selectedClassroom.level}/${selectedClassroom.room}${withScores?' พร้อมตารางคะแนน':''}`
     const placeholderName = `รายชื่อ_${selectedClassroom.level}-${selectedClassroom.room}.pdf`
 
     setError(null)
@@ -99,6 +107,7 @@ export default function NameListExportPage() {
           yearBe: data.yearBe,
           classroomLabel: data.classroomLabel,
           students: data.students,
+          withScoreTable:withScores,scoreColumns,orientation,semester,subjectName,
         })
       },
     })
@@ -109,13 +118,12 @@ export default function NameListExportPage() {
   return (
     <div className="page-stack">
       <div className="hero-panel page-hero" style={{
+        display: 'block',
         background: 'linear-gradient(135deg, #1E3A5F 0%, #3B6FA0 50%, #7DB3D9 100%)',
       }}>
-        <p className="page-hero-kicker" style={{ color: 'rgba(255,255,255,0.88)' }}>jsPDF + คิวส่งออก</p>
-        <h1 style={{ margin: '0 0 6px', color: '#fff', fontSize: 22, fontWeight: 800 }}>รายชื่อนักเรียน (PDF)</h1>
-        <p style={{ margin: 0, color: 'rgba(255,255,255,0.9)', fontSize: 14, maxWidth: 580 }}>
-          สร้างบนเครื่องคุณด้วย jsPDF แล้วเข้าคิวมุมขวาล่าง — สลับหน้าได้เหมือน export อื่น ไม่กิน Puppeteer บนเซิร์ฟเวอร์
-        </p>
+        <p className="page-hero-kicker" style={{color:'rgba(255,255,255,.88)'}}>เอกสารนักเรียน</p>
+        <h1 style={{margin:'0 0 6px',color:'#fff',fontSize:24}}>พิมพ์รายชื่อนักเรียน</h1>
+        <p style={{margin:0,color:'rgba(255,255,255,.9)'}}>เลือกรายชื่ออย่างเดียว หรือเพิ่มช่องคะแนนว่างสำหรับบันทึกด้วยมือ</p>
       </div>
 
       <section className="card-padded">
@@ -171,6 +179,21 @@ export default function NameListExportPage() {
           </div>
         )}
 
+        <fieldset style={{margin:'22px 0 0',padding:16,border:'1px solid var(--border)',borderRadius:12}}>
+          <legend className="form-label">รูปแบบเอกสาร</legend>
+          <div style={{display:'flex',gap:20,flexWrap:'wrap'}}>
+            <label style={{display:'flex',alignItems:'center',gap:8}}><input type="radio" name="name-list-format" checked={!withScores} onChange={()=>setWithScores(false)}/>รายชื่ออย่างเดียว</label>
+            <label style={{display:'flex',alignItems:'center',gap:8}}><input type="radio" name="name-list-format" checked={withScores} onChange={()=>setWithScores(true)}/>รายชื่อพร้อมตารางคะแนนเปล่า</label>
+          </div>
+          <div style={{display:'grid',gap:14,gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',marginTop:16}}>
+            <label style={{display:'grid',gap:6}}><span className="form-label">แนวกระดาษ</span><select className="form-input" value={orientation} onChange={e=>setOrientation(e.target.value as 'portrait'|'landscape')}><option value="portrait">A4 แนวตั้ง</option><option value="landscape">A4 แนวนอน</option></select></label>
+            <label style={{display:'grid',gap:6}}><span className="form-label">ภาคเรียนบนเอกสาร</span><select className="form-input" value={semester} onChange={e=>setSemester(e.target.value)}><option value="">ทั้งปีการศึกษา / ไม่ระบุเทอม</option><option value="1">ภาคเรียนที่ 1</option><option value="2">ภาคเรียนที่ 2</option></select></label>
+            {withScores&&<label style={{display:'grid',gap:6}}><span className="form-label">จำนวนช่องคะแนน</span><select className="form-input" value={scoreColumns} onChange={e=>setScoreColumns(Number(e.target.value))}>{[5,10,15,20,25].map(n=><option key={n} value={n}>{n} ช่อง</option>)}</select></label>}
+          </div>
+          {withScores&&<label style={{display:'grid',gap:6,marginTop:14}}><span className="form-label">รายวิชา (เว้นว่างเพื่อเขียนเอง)</span><input className="form-input" maxLength={150} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="เช่น คณิตศาสตร์"/></label>}
+          <p style={{margin:'12px 0 0',fontSize:13,color:'var(--text-3)'}}>{withScores?`พิมพ์รายชื่อพร้อมช่องว่าง ${scoreColumns} ช่องต่อคนสำหรับกรอกคะแนน หากต้องการช่องกว้างขึ้นให้เลือกแนวนอน`:'พิมพ์เลขที่ รหัสนักเรียน และชื่อ–นามสกุล โดยไม่มีช่องคะแนน'}</p>
+        </fieldset>
+
         {error && (
           <div className="alert alert-error" style={{ marginTop: 16 }} role="alert">{error}</div>
         )}
@@ -182,10 +205,10 @@ export default function NameListExportPage() {
             disabled={loading || queued || !classroomId}
             onClick={handleExport}
           >
-            {queued ? 'ใส่คิวแล้ว...' : 'ส่งออก PDF (jsPDF)'}
+            {queued ? 'ใส่คิวแล้ว...' : 'สร้าง PDF สำหรับพิมพ์'}
           </button>
           <span style={{ fontSize: 13, color: 'var(--text-3)' }}>
-            ประมวลผลที่เครื่องคุณ · ใช้คิวดาวน์โหลดร่วมกับระบบ
+            เอกสาร A4 · ชื่อเต็ม · พร้อมพิมพ์
           </span>
         </div>
 

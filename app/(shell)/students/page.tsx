@@ -168,11 +168,13 @@ export default function StudentsPage() {
           <h1 className="page-title">นักเรียน</h1>
           <p className="page-subtitle">ทะเบียนนักเรียน — ชาย {boys} · หญิง {girls} · รวม {students.length} คน</p>
         </div>
-        {canManage && selectedClass && (
+        {selectedClass && (
           <div className="page-actions">
-            <Link href="/settings/import-dmc" className="btn btn-secondary">นำเข้านักเรียน DMC</Link>
+            <Link href={`/export/name-list?year=${encodeURIComponent(selectedYear)}&classroom=${encodeURIComponent(selectedClass)}`} className="btn btn-secondary">พิมพ์รายชื่อ / ตารางคะแนนเปล่า</Link>
+            {canManage&&<><Link href="/settings/import-dmc" className="btn btn-secondary">นำเข้านักเรียน DMC</Link>
             <button onClick={openAdd} className="btn btn-primary">+ เพิ่มนักเรียน</button>
             {canDeleteAll && <button type="button" className="btn btn-secondary" onClick={() => setDeleteYear(years.find(year => year.id === selectedYear) || null)}>ลบนักเรียนทั้งหมด</button>}
+            </>}
           </div>
         )}
       </div>
