@@ -87,6 +87,16 @@ export async function fetchScheduleInit() {
   }
 }
 
+export async function fetchClassroomCoverage(year:string,term:number) {
+  return (await import('@/lib/classroom-coverage-server')).listCoverage(year,term)
+}
+export async function saveClassroomCoverage(year:string,term:number,draft:import('@/lib/classroom-coverage').CoverageDraft,id:string|null,revision:number) {
+  return scheduleResult(async()=>(await import('@/lib/classroom-coverage-server')).saveCoverage(year,term,draft,id,revision))
+}
+export async function deleteClassroomCoverage(year:string,term:number,id:string,revision:number) {
+  return scheduleResult(async()=>(await import('@/lib/classroom-coverage-server')).deleteCoverage(year,term,id,revision))
+}
+
 export async function fetchScheduleClassrooms(yearId: string) {
   const session = await requireScheduleSession()
   if (!session.schoolId) throw new Error('ไม่พบโรงเรียน')

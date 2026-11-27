@@ -40,6 +40,7 @@ const payload = {
     users: [{ id: 'u' }],
     scores: [{ id: 's1' }, { id: 's2' }],
     daily_attendance: [{ id: 'a' }],
+    classroom_coverage_documents: [{ id: 'coverage' }],
     students: [],
   },
 }
@@ -48,6 +49,7 @@ assert.equal(Object.hasOwn(payload.data.school, 'membership_kind'), false)
 const summary = format.summarizeBackup(payload)
 assert.equal(summary.sections.find(section => section.key === 'scores').count, 2)
 assert.equal(summary.sections.find(section => section.key === 'attendance').count, 1)
+assert.equal(summary.sections.find(section => section.key === 'schedule').count, 1)
 assert.equal(summary.sections.find(section => section.key === 'staff').count, 1)
 assert.equal(format.assertBackupPayload(payload, schoolId).school.code, 'phonoi')
 assert.throws(() => format.assertBackupPayload(payload, '33333333-3333-4333-8333-333333333333'), /โรงเรียนอื่น/)

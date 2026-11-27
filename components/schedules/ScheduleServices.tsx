@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 type Actions = typeof import('@/app/schedules/actions') & typeof import('@/app/schedules/planning-actions')
 export type ScheduleOperations = Omit<Pick<Actions,
+  'fetchClassroomCoverage' | 'saveClassroomCoverage' | 'deleteClassroomCoverage' |
   'checkPreparation' |
   'clearScheduleScope' |
   'previewScheduleClear' |

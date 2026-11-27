@@ -37,7 +37,7 @@ export const BACKUP_SECTIONS = [
   { key: 'teaching', label: 'วิชาที่เปิดสอน', tables: ['class_subjects', 'teacher_permissions', 'score_configs'] },
   { key: 'scores', label: 'คะแนนและเกรด', tables: ['scores'] },
   { key: 'attendance', label: 'มาเรียนและเวลาเรียน', tables: ['daily_attendance', 'hourly_attendance', 'daily_activities'] },
-  { key: 'schedule', label: 'ตารางเรียน', tables: ['school_period_times', 'class_schedule_activities', 'class_schedule_slots', 'schedule_plans', 'schedule_drafts', 'schedule_teacher_blocks', 'schedule_substitute_days', 'schedule_substitute_entries', 'substitute_documents', 'device_schedule_uploads'] },
+  { key: 'schedule', label: 'ตารางเรียน', tables: ['school_period_times', 'class_schedule_activities', 'class_schedule_slots', 'schedule_plans', 'schedule_drafts', 'schedule_teacher_blocks', 'schedule_substitute_days', 'schedule_substitute_entries', 'substitute_documents', 'classroom_coverage_documents', 'device_schedule_uploads'] },
   { key: 'development', label: 'ประเมินผลและสุขภาพ', tables: ['character_traits', 'reading_evaluation', 'activities_evaluation', 'competency_evaluation', 'evaluation_custom_scores', 'teacher_comments', 'student_health', 'health_inspection', 'student_club_assignments'] },
   { key: 'documents', label: 'เอกสารและการอนุมัติ', tables: ['approval_signatures', 'class_document_approvals', 'document_approval_submissions', 'approved_document_exports', 'document_references'] },
 ] as const

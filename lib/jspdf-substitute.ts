@@ -12,8 +12,7 @@ export type SubstitutePdfInput={
   entries:{absent_teacher_id:string;period:number;room_label:string|null;subject_label:string|null;substitute_teacher_id:string|null;leave_type:string;note:string|null}[]
 }
 
-/** A monochrome A4 form. Each absent teacher starts a new page, also allowing
- * a saved record to print individually or in a complete daily packet. */
+/** One daily table, grouped by absent teacher. Long documents continue safely. */
 export async function buildSubstitutePdf(input:SubstitutePdfInput){
   if(!input.entries.length)throw Error('ยังไม่มีรายการสอนแทนที่บันทึกไว้')
   const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true})
@@ -29,32 +28,26 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
     doc.setFont('THSarabunNew',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(0)
     doc.text(value,x,y,{align:center?'center':'left',lineHeightFactor:1.15})
   }
-  for(const [index,teacherId] of teacherIds.entries()){
-    if(index)doc.addPage()
+  {
     const clockLabel=(entry:SubstitutePdfInput['entries'][number])=>periodTimeLabel(levelPeriodTimes(input.times,entry.room_label||''),entry.period)
-    const entries=input.entries.filter(entry=>entry.absent_teacher_id===teacherId).sort((a,b)=>(hasPeriodProfiles(input.times)?clockLabel(a).localeCompare(clockLabel(b)):a.period-b.period)||(a.room_label||'').localeCompare(b.room_label||'','th'))
+    const entries=[...input.entries].sort((a,b)=>teacherIds.indexOf(a.absent_teacher_id)-teacherIds.indexOf(b.absent_teacher_id)||(hasPeriodProfiles(input.times)?clockLabel(a).localeCompare(clockLabel(b)):a.period-b.period)||(a.room_label||'').localeCompare(b.room_label||'','th'))
     const signatureWidth=content
-    const detailWeights=[14,32,28,72,58,38,27]
+    const detailWeights=[43,12,27,23,49,48,38,29]
     const detailSum=detailWeights.reduce((sum,value)=>sum+value,0)
     const widths=detailWeights.map(value=>value/detailSum*content)
     widths[widths.length-1]=content-widths.slice(0,-1).reduce((sum,value)=>sum+value,0)
     doc.setFont('THSarabunNew','bold');doc.setFontSize(18)
     const schoolLines=doc.splitTextToSize(scheduleSchoolName(input.schoolName),logo?content-34:content) as string[]
     doc.setFontSize(15)
-    const teacherLines=doc.splitTextToSize(`ครูเจ้าของคาบ ${names.get(teacherId)||'ไม่ระบุชื่อ'}     ประเภทการลา ${[...new Set(entries.map(entry=>entry.leave_type))].join(', ')}`,content) as string[]
+    const teacherLines=doc.splitTextToSize(`ครูที่ลา ${teacherIds.length} คน: ${teacherIds.map(id=>names.get(id)||'ไม่ระบุชื่อ').join(', ')}`,content) as string[]
     const schoolY=16,titleY=schoolY+(schoolLines.length-1)*7+7
     const teacherY=titleY+16,tableTop=teacherY+teacherLines.length*6+4
     doc.setFont('THSarabunNew','normal');doc.setFontSize(15)
-    const ownerName=names.get(teacherId)||'........................................'
-    const ownerPrefix='ลงชื่อครูเจ้าของคาบ ',ownerSuffix=` (${ownerName})`
-    let ownerDots='......'
-    while(ownerDots.length<40&&doc.getTextWidth(`${ownerPrefix}${ownerDots}..${ownerSuffix}`)<=signatureWidth)ownerDots+='..'
-    const ownerLines=doc.splitTextToSize(`${ownerPrefix}${ownerDots}${ownerSuffix}`,signatureWidth) as string[]
     doc.setFontSize(14)
     const signerWidth=signatureWidth*0.46
     const signerLines=Math.max(...[input.academicHead,input.director].map(name=>(doc.splitTextToSize(`(${name||'........................................................'})`,signerWidth) as string[]).length))
     const signerLineHeight=14*1.15*25.4/72
-    const signerOffset=ownerLines.length*6.2+6,signatureHeight=signerOffset+6+signerLines*signerLineHeight+9
+    const signatureHeight=6+signerLines*signerLineHeight+9
     const blockHeight=signatureHeight
     const signatureGap=10,bottomLimit=height-15,bodyBottom=bottomLimit-blockHeight-signatureGap
     const drawHeader=()=>{
@@ -67,18 +60,19 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
       text(`ประจำวันที่ ${date}     ภาคเรียนที่ ${input.term} ปีการศึกษา ${input.year}`,width/2,titleY+7,15,false,true)
       doc.setDrawColor(65);doc.setLineWidth(0.25);doc.line(margin,titleY+11,width-margin,titleY+11)
       text(teacherLines,margin,teacherY,15,true)
-      text(`${entries.length} รายการ / ${new Set(entries.map(entry=>hasPeriodProfiles(input.times)?clockLabel(entry)||String(entry.period):String(entry.period))).size} ช่วงคาบ`,margin,tableTop-2,13)
+      text(`รวมคาบสอนแทน ${entries.length} คาบ`,margin,tableTop-2,13)
     }
     drawHeader()
     autoTable(doc,{
       // Keep the table and its closing block together; continued pages repeat the header.
       startY:tableTop,margin:{top:tableTop,bottom:height-bodyBottom,left:margin,right:margin},
-      head:[['คาบ','เวลา','ชั้น / ห้อง','รายวิชา / กิจกรรม','ครูผู้สอนแทน','หมายเหตุ','ลงชื่อ\nหลังสอน']],
-      body:entries.map((entry,i)=>[String(entry.period),clockLabel(entry).replaceAll('–','-'),entry.room_label||'-',entry.subject_label||'-',names.get(entry.substitute_teacher_id||'')||'ยังไม่กำหนดครู',(entry.note?.length||0)>180?`ดูหมายเหตุเพิ่มเติมข้อ ${i+1}`:entry.note||'','']),
+      head:[['ชื่อครูที่ลา','คาบ','เวลา','ชั้น / ห้อง','รายวิชา / กิจกรรม','ครูผู้สอนแทน','หมายเหตุ','ลงชื่อ']],
+      body:entries.map((entry,i)=>[i===0||entries[i-1].absent_teacher_id!==entry.absent_teacher_id?names.get(entry.absent_teacher_id)||'ไม่ระบุชื่อ':'',String(entry.period),clockLabel(entry).replaceAll('–','-'),entry.room_label||'-',entry.subject_label||'-',names.get(entry.substitute_teacher_id||'')||'ยังไม่กำหนดครู',(entry.note?.length||0)>180?`ดูหมายเหตุเพิ่มเติมข้อ ${i+1}`:entry.note||'','']),
       theme:'grid',showHead:'everyPage',rowPageBreak:'avoid',
-      styles:{font:'THSarabunNew',fontSize:entries.length>=8?13:14,textColor:0,fillColor:255,lineColor:80,lineWidth:0.18,cellPadding:{top:0.6,bottom:0.6,left:1.6,right:1.6},minCellHeight:entries.length>=8?9:10.5,valign:'middle',overflow:'linebreak'},
+      styles:{font:'THSarabunNew',fontSize:entries.length>=8?13:14,textColor:0,fillColor:255,lineColor:80,lineWidth:0.18,cellPadding:{top:0.6,bottom:0.6,left:1.6,right:1.6},minCellHeight:entries.length>=10?8:entries.length>=8?9:10.5,valign:'middle',overflow:'linebreak'},
       headStyles:{fontStyle:'bold',fillColor:242,textColor:0,halign:'center'},alternateRowStyles:{fillColor:255},
-      columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,{cellWidth,...(i<3||i===6?{halign:'center' as const}:{})}])),
+      columnStyles:Object.fromEntries(widths.map((cellWidth,i)=>[i,{cellWidth,...([1,2,3,7].includes(i)?{halign:'center' as const}:{})}])),
+      willDrawCell:data=>{if(data.section==='body'&&data.column.index===0&&!data.cell.text.join('').trim()&&data.cell.y===tableTop+(data.table.head[0]?.height||0))data.cell.text=doc.splitTextToSize(names.get(entries[data.row.index].absent_teacher_id)||'ไม่ระบุชื่อ',widths[0]-3.2)},
       didDrawPage:drawHeader,
     })
     const lastY=(doc as jsPDF&{lastAutoTable?:{finalY:number}}).lastAutoTable?.finalY||tableTop
@@ -108,9 +102,8 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
       const roleY=y+6+lines.length*signerLineHeight+1
       text(role,center,roleY,14,false,true);text(`วันที่ ${date}`,center,roleY+6,14,false,true)
     }
-    text(ownerLines,margin,signatureY,15)
-    signature(margin+signatureWidth*0.27,signatureY+signerOffset,input.academicHead,'หัวหน้าวิชาการ',signerWidth)
-    signature(margin+signatureWidth*0.73,signatureY+signerOffset,input.director,'ผู้อำนวยการสถานศึกษา',signerWidth)
+    signature(margin+signatureWidth*0.27,signatureY,input.academicHead,'หัวหน้าวิชาการ',signerWidth)
+    signature(margin+signatureWidth*0.73,signatureY,input.director,'ผู้อำนวยการสถานศึกษา',signerWidth)
   }
   for(let page=1;page<=doc.getNumberOfPages();page++){
     doc.setPage(page)

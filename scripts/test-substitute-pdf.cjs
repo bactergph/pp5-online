@@ -19,7 +19,8 @@ function load(file){
 }
 async function buildPdf(input){const result=await load('lib/jspdf-substitute.ts').buildSubstitutePdf(input);return {...documents.at(-1),result}}
 async function buildSchedulePdf(input){const result=await load('lib/jspdf-schedules.ts').buildSchedulePdfBlob(input);return {...documents.at(-1),...result}}
-module.exports={buildPdf,buildSchedulePdf}
+async function buildCoveragePdf(input){const result=await load('lib/jspdf-classroom-coverage.ts').buildClassroomCoveragePdf(input);return {...documents.at(-1),result}}
+module.exports={buildPdf,buildSchedulePdf,buildCoveragePdf}
 
 async function test(){
   const teacherNames={absent:'นายครูเจ้าของคาบ ทดสอบ',cover:'นางสาวครูสอนแทน ทดสอบ',second:'นายครูเจ้าของคาบ อีกท่าน'}
@@ -29,7 +30,7 @@ async function test(){
     ['six-with-logo',{...base,entries:entries(6)},1],
     ['eight-with-logo',{...base,entries:entries(8)},1],
     ['six-without-logo',{...base,logoUrl:null,entries:entries(6)},1],
-    ['two-teachers',{...base,entries:[...entries(6),...entries(6).map(row=>({...row,absent_teacher_id:'second'}))]},2],
+    ['two-teachers',{...base,entries:[...entries(6),...entries(6).map(row=>({...row,absent_teacher_id:'second'}))]},1],
     ['eight-substitutes',{...base,teacherNames:{...teacherNames,...Object.fromEntries(entries(8).map((_,i)=>['cover'+i,'นางสาวครูสอนแทน นามสกุลยาวพิเศษ '+i]))},workload:Object.fromEntries(entries(8).map((_,i)=>['cover'+i,{scheduled:2,substitutes:1,termAssignments:21}])),entries:entries(8).map((row,i)=>({...row,substitute_teacher_id:'cover'+i}))},1],
     ['many-periods',{...base,entries:entries(23)},null],
     ['long-notes',{...base,entries:entries(6).map((row,i)=>({...row,note:i===0?'รายละเอียดการสอนเพิ่มเติม '.repeat(240)+'END LONG NOTE 123':null}))},null],
@@ -40,11 +41,10 @@ async function test(){
     if(expected)assert.equal(pages,expected,`${name}: table and signatures fit together`)
     else if(name==='many-periods'||name==='long-notes')assert.ok(pages>1,`${name}: genuinely long content continues without shrinking text`)
     const owner=events.filter(event=>event.text.startsWith('ลงชื่อครูเจ้าของคาบ'))
-    if(['six-with-logo','eight-with-logo','six-without-logo'].includes(name))assert.ok(owner[0].y-doc.lastAutoTable.finalY>=9.99,'Keep at least 10mm between table edge and owner signature baseline')
-    assert.equal(owner.length,new Set(input.entries.map(row=>row.absent_teacher_id)).size,'One signature block per absent teacher')
+    assert.equal(owner.length,0,'No absent teacher signature'); assert.equal(events.filter(event=>event.text==='หัวหน้าวิชาการ').length,1,'One closing signature block for the complete document')
     assert.equal(events.filter(event=>/^รายวิชาทดสอบ \d+$/.test(event.text)).length,input.entries.length,'Every row survives pagination')
     assert.equal(events.some(event=>/สรุปภาระงาน|เทอมนี้|รวมวันนี้|สอนแทน 1 ครั้ง =/.test(event.text)),false,'Workload summary and explanation are not printed')
-    for(const signature of owner){
+    for(const signature of events.filter(event=>event.text==='หัวหน้าวิชาการ')){
       assert.ok(events.some(event=>event.page===signature.page&&(/รายวิชาทดสอบ/.test(event.text)||/รายละเอียดการสอนเพิ่มเติม|END LONG NOTE/.test(event.text))),'No orphan signature-only page')
       assert.ok(events.some(event=>event.page===signature.page&&event.text==='หัวหน้าวิชาการ'))
       assert.ok(events.some(event=>event.page===signature.page&&event.text==='ผู้อำนวยการสถานศึกษา'))

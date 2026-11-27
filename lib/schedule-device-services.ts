@@ -1,4 +1,5 @@
 import {scheduleRoomEnabled,mergeStoredSchedulePlan} from './schedule-room-state'
+import {prepareCoverage,validateCoverageScope} from './classroom-coverage'
 import {isTimetableClassroom} from './schedules'
 import {validatePeriodProfiles} from '@/lib/schedule-period-profiles'
 import {profileTeacherConflicts} from './schedule-profile-solver'
@@ -450,6 +451,28 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
       if(kind==='class')return Object.fromEntries(deviceDocumentPages(plan(year,term),'class',ids,term,year).map((page,index)=>[ids[index],page.gridData]))
       return Object.fromEntries(deviceDocumentPages(plan(year,term),'teacher',ids,term,year).map((page,index)=>[ids[index],page.gridData]))
     },
+    fetchClassroomCoverage:async(year,term)=>{validateCoverageScope('2026-01-01',term);return plan(year,term).classroomCoverage||[]},
+    saveClassroomCoverage:async(year,term,draft,id,revision)=>outcome(()=>mutate(year,term,async current=>{
+      validateCoverageScope(draft.date,term)
+      const documents=current.classroomCoverage||[],old=documents.find(d=>d.id===id)
+      if(id&&(!old||old.revision!==revision))throw Error('เอกสารถูกแก้ไขหรือลบแล้ว กรุณาโหลดรายการล่าสุด')
+      if(documents.some(d=>d.id!==id&&d.date===draft.date&&d.band===draft.band))throw Error('มีเอกสารช่วงชั้นนี้ในวันนี้แล้ว กรุณาแก้ไขรายการเดิม')
+      const prepared=prepareCoverage(draft,current.teachers,current.rooms.filter(scheduleRoomEnabled),old)
+      const saved={...prepared,id:id||newId(),revision:revision+1},classroomCoverage=[...documents.filter(d=>d.id!==id),saved]
+      const bundle=read(),workspace=year===deviceYear(bundle)?bundle:bundle.archives?.[year]
+      if(!workspace)throw Error('ไม่พบปีการศึกษา')
+      const next={...workspace,terms:{...workspace.terms,[term]:{...workspace.terms[term as 1|2],classroomCoverage}}}
+      if(!await write(year===deviceYear(bundle)?{...bundle,terms:next.terms}:{...bundle,archives:{...bundle.archives,[year]:next}}))throw Error('บันทึกลงเครื่องไม่สำเร็จ')
+      return saved
+    })),
+    deleteClassroomCoverage:async(year,term,id,revision)=>outcome(()=>mutate(year,term,async current=>{
+      const documents=current.classroomCoverage||[]
+      if(!documents.some(d=>d.id===id&&d.revision===revision))throw Error('เอกสารถูกแก้ไขหรือลบแล้ว กรุณาโหลดรายการล่าสุด')
+      const bundle=read(),workspace=year===deviceYear(bundle)?bundle:bundle.archives?.[year]
+      if(!workspace)throw Error('ไม่พบปีการศึกษา')
+      const next={...workspace,terms:{...workspace.terms,[term]:{...workspace.terms[term as 1|2],classroomCoverage:documents.filter(d=>d.id!==id)}}}
+      if(!await write(year===deviceYear(bundle)?{...bundle,terms:next.terms}:{...bundle,archives:{...bundle.archives,[year]:next}}))throw Error('ลบเอกสารไม่สำเร็จ')
+    })),
     fetchSubstituteStats:async(year,term=1,excludingDate)=>{
       validateSubstituteHistoryScope(year,term,excludingDate)
       const current=plan(year,term)

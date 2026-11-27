@@ -3,6 +3,7 @@ import {validateTeacherActivities} from './schedule-teacher-activities'
 import type {PeriodTimeRow} from './schedule-helpers'
 import {validateJointTeachingGroups,jointTeachingSlotErrors} from './schedule-joint-teaching'
 import { deviceTeacherLimitMessage, toDeviceSnapshot, normalizePlan, type FreeWizardPlan } from './schedule-device-free'
+import {validateCoverageDocuments} from './classroom-coverage'
 import type {LocalScheduleBundle} from './schedule-device-years'
 import type { FreeSubstituteEntry } from '../components/schedules/FreeSubstituteDesk'
 import { validDeviceLogo } from './schedule-device-school'
@@ -46,6 +47,7 @@ export function readDeviceBackup(raw:unknown,teacherLimit?:number):DeviceBundle 
     if(plan.document!==undefined&&(!record(plan.document)||['schoolName','academicYear','printDate','academicHeadName','directorName'].some(key=>!text((plan.document as Record<string,unknown>)[key]))))return invalid()
     if(record(plan.document)&&plan.document.logoDataUrl!==undefined&&!validDeviceLogo(plan.document.logoDataUrl))return invalid()
     if(plan.reduceGaps!==undefined&&typeof plan.reduceGaps!=='boolean'||plan.maxContinuous!==undefined&&(!integer(plan.maxContinuous)||Number(plan.maxContinuous)<0||Number(plan.maxContinuous)>8))return invalid()
+    validateCoverageDocuments(plan.classroomCoverage)
     const normalized=normalizePlan(plan as Partial<FreeWizardPlan>)
     validateTeacherActivities(normalized.teacherActivities,normalized.teachers.map(teacher=>teacher.id))
     const snapshot=toDeviceSnapshot(normalized,[])

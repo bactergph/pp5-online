@@ -12,6 +12,7 @@ import AppAlertModal from '@/components/AppAlertModal'
 import TeacherOptions from '@/components/teachers/TeacherOptions'
 import { classLevelRank, teacherGroups, teacherListName } from '@/lib/teacher-order'
 import SubstituteSavedHistory from './SubstituteSavedHistory'
+import ClassroomCoverageDesk from './ClassroomCoverageDesk'
 import {substituteDocumentNames} from '@/lib/substitute-document-model'
 import type {SubstituteHistoryRecord} from '@/lib/substitute-history'
 import './substitute-roster.css'
@@ -27,6 +28,10 @@ function substituteChoices(teachers:Teacher[],absentId:string,detailFor:(id:stri
 }
 
 export default function SubstituteScheduleEntry(){
+  const [coverage,setCoverage]=useState<{year:string;term:number;date:string}|null>(null)
+  return coverage?<ClassroomCoverageDesk initialScope={coverage} onBack={()=>setCoverage(null)}/>:<SubstitutePeriodDesk onCoverage={setCoverage}/>
+}
+function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:number;date:string})=>void}){
   const {fetchScheduleInit,fetchPeriodTimes,fetchSubstituteDay,loadSubstituteRosterSlots,saveSubstituteRoster,deleteSubstituteRosterEntries,fetchSubstitutePdfContext}=useScheduleOperations()
   const {local}=useScheduleServices()
   const [years,setYears]=useState<Year[]>([]),[teachers,setTeachers]=useState<Teacher[]>([]),[periods,setPeriods]=useState<PeriodTimeRow[]>([])
@@ -131,7 +136,7 @@ export default function SubstituteScheduleEntry(){
     }catch(error){setAlert({type:'error',title:'ลบไม่สำเร็จ',message:error instanceof Error?error.message:'กรุณาลองใหม่'})}
     finally{operation.current=false;setWorking('')}
   }
-  async function pdf(record?:SubstituteHistoryRecord,historyNames:Record<string,string>={}){
+  async function pdf(record?:SubstituteHistoryRecord,historyNames:Record<string,string>={},wholeDay=false){
     const pdfDate=record?.day.date||date
     // Saved documents are independent of the current editor's unsaved draft.
     if((!record&&(blocked||dirty||!original.length))||!year||operation.current)return
@@ -140,7 +145,7 @@ export default function SubstituteScheduleEntry(){
       const [context,day]=await Promise.all([
         fetchSubstitutePdfContext(),fetchSubstituteDay(pdfDate,year,Number(term),true),
       ])
-      const rows=record?day.entries.filter(row=>row.absent_teacher_id===record.absentId):day.entries
+      const rows=record&&!wholeDay?day.entries.filter(row=>row.absent_teacher_id===record.absentId):day.entries
       const result=await buildSubstitutePdf({
         schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,date:pdfDate,
         year:years.find(row=>row.id===year)?.year_be||0,term,academicHead:context.academicHead,
@@ -157,7 +162,7 @@ export default function SubstituteScheduleEntry(){
   return <div className="sub-roster sub-desk schedule-workspace">
     <header className="sub-roster-head">
       <div className="sub-desk-title"><span className="sub-desk-mark"><FiFileText aria-hidden="true"/></span><div><span className="sub-roster-eyebrow">งานเอกสาร · ตารางสอนแทน</span><h1>จัดครูสอนแทน</h1><p>เลือกครู ตรวจเวลาว่าง แล้วสร้างเอกสารพร้อมเสนอเซ็น</p></div></div>
-      <div className="sub-desk-head-actions"><span className="sub-roster-storage">{local?'ข้อมูลในเครื่องนี้':'ข้อมูลของโรงเรียน'}</span>{!editing&&<button type="button" className="sub-roster-primary sub-desk-create" disabled={blocked} onClick={beginEdit}><FiPlus aria-hidden="true"/>จัดรายการสอนแทน</button>}</div>
+      <div className="sub-desk-head-actions"><span className="sub-roster-storage">{local?'ข้อมูลในเครื่องนี้':'ข้อมูลของโรงเรียน'}</span>{!editing&&<button type="button" className="sub-roster-primary sub-desk-create" disabled={blocked} onClick={beginEdit}><FiPlus aria-hidden="true"/>จัดรายการสอนแทน</button>}<button type="button" disabled={blocked||dirty} onClick={()=>onCoverage({year,term:Number(term),date})}><FiUsers aria-hidden="true"/>ครูไม่พอ · จัดครูดูแลประจำชั้น</button></div>
     </header>
     <section className="sub-roster-filters" aria-label="เลือกวันและภาคเรียน">
       <label>ปีการศึกษา<select aria-label="ปีการศึกษา" disabled={!!working||dirty} value={year} onChange={event=>setYear(event.target.value)}>{years.map(row=><option key={row.id} value={row.id}>พ.ศ. {row.year_be}</option>)}</select></label>
@@ -205,7 +210,7 @@ export default function SubstituteScheduleEntry(){
       <footer className="sub-roster-footer"><div><strong>{dirty?'ร่างนี้ยังไม่บันทึก':original.length?'ข้อมูลที่บันทึกแล้ว':'ยังไม่มีคาบในร่าง'}</strong><small>{date?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',timeZone:'Asia/Bangkok'}).format(new Date(date+'T12:00:00+07:00'))+' · ':''}{entries.length} คาบ · {entries.length?(unassigned.length?`รอครู ${unassigned.length} คาบ`:'กำหนดครูครบแล้ว'):dirty&&original.length?'รอยืนยันลบรายการทั้งหมด':'ยังไม่เพิ่มรายการ'}{conflicts.length?` · มีข้อสังเกต ${conflicts.length} คาบ`:''}</small></div><div className="sub-roster-actions"><button type="button" className="sub-editor-cancel" disabled={blocked} onClick={cancelEdit}>{dirty?'ยกเลิกการแก้ไข':'ปิด'}</button><button type="button" className="sub-editor-pdf" disabled={blocked||dirty||!original.length} onClick={()=>void pdf()}><FiDownload aria-hidden="true"/>PDF ทั้งวัน</button><button type="button" className="sub-roster-primary" disabled={blocked||(!entries.length&&!original.length)} onClick={prepareSave}><FiSave aria-hidden="true"/>{working.startsWith('กำลังบันทึก')?'กำลังบันทึก…':'บันทึกทั้งหมด'}</button></div></footer>
     </section>}
     {download&&<div className="sub-desk-download" role="status"><FiDownload aria-hidden="true"/><div><strong>PDF พร้อมดาวน์โหลด</strong><p>{download.fileName}</p></div><a href={download.url} download={download.fileName}>ดาวน์โหลดอีกครั้ง</a></div>}
-    <SubstituteSavedHistory year={year} term={Number(term)} revision={historyRevision} disabled={blocked||dirty} pdfDisabled={!!working||!year} unsavedChanges={dirty} names={names} onEdit={editSaved} onPdf={(record,teacherNames)=>void pdf(record,teacherNames)} onDelete={setSavedDeletion}/>
+    <SubstituteSavedHistory year={year} term={Number(term)} revision={historyRevision} disabled={blocked||dirty} pdfDisabled={!!working||!year} unsavedChanges={dirty} names={names} onEdit={editSaved} onPdf={(record,teacherNames)=>void pdf(record,teacherNames)} onPdfDay={(record,teacherNames)=>void pdf(record,teacherNames,true)} onDelete={setSavedDeletion}/>
 
     <dialog ref={editor} className="sub-roster-dialog" aria-labelledby="sub-editor-title" onCancel={()=>setEditorRow(null)} onClose={()=>setEditorRow(null)}><form onSubmit={event=>{event.preventDefault();applyEditor()}}><header><h2 id="sub-editor-title">{entries.some(row=>row.id===editorRow?.id)?'แก้ไขรายการสอนแทน':'เพิ่มรายการสอนแทน'}</h2><button type="button" onClick={()=>setEditorRow(null)}>ปิด</button></header>{editorRow&&<div className="sub-roster-editor-grid"><label>ครูเจ้าของคาบ<select aria-label="ครูเจ้าของคาบ" value={editorRow.absent_teacher_id} onChange={event=>setEditorRow({...editorRow,absent_teacher_id:event.target.value,class_subject_id:null})}><TeacherOptions teachers={teachers} label={teacher=>names[teacher.id]||teacherListName(teacher)} /></select></label><label>คาบเรียน<select aria-label="คาบเรียน" value={editorRow.period} onChange={event=>setEditorRow({...editorRow,period:Number(event.target.value)})}>{regularPeriods.map(period=><option key={period.period} value={period.period}>คาบ {period.period} · {periodTimeLabel(levelPeriodTimes(periods,rooms.find(room=>room.id===editorRow.classroom_id)?.label||''),period.period)}</option>)}</select></label><label>ชั้น / ห้อง<select aria-label="ชั้นและห้อง" value={editorRow.classroom_id||''} onChange={event=>setEditorRow({...editorRow,classroom_id:event.target.value,class_subject_id:null})}>{rooms.map(room=><option key={room.id} value={room.id}>{room.label}</option>)}</select></label><label>รายวิชา<input aria-label="รายวิชาสอนแทน" required maxLength={300} value={editorRow.subject_label||''} onChange={event=>setEditorRow({...editorRow,subject_label:event.target.value,class_subject_id:null})}/></label><label>ประเภทการลา<select value={editorRow.leave_type} onChange={event=>setEditorRow({...editorRow,leave_type:event.target.value})}>{[...new Set([...SUBSTITUTE_LEAVE_TYPES,editorRow.leave_type])].map(type=><option key={type}>{type}</option>)}</select></label><label>หมายเหตุ<input maxLength={1000} value={editorRow.note||''} onChange={event=>setEditorRow({...editorRow,note:event.target.value||null})}/></label>{editorError&&<p className="sub-roster-error" role="alert">{editorError}</p>}</div>}<footer><button type="button" onClick={()=>setEditorRow(null)}>ยกเลิก</button><button type="submit" className="sub-roster-primary">ใช้รายการนี้</button></footer></form></dialog>
     {alert&&<AppAlertModal open autoCloseMs={0} type={alert.type} title={alert.title} message={alert.message} onClose={()=>setAlert(null)}/>}

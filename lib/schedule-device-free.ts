@@ -50,6 +50,7 @@ export type FreeSubject = {
 export type FreePlace = { id: string; name: string }
 
 export type FreeWizardPlan = {
+  classroomCoverage?:import('./classroom-coverage').CoverageDocument[]
   teacherActivities?:TeacherScheduleActivity[]
   teachingGroups?:JointTeachingGroup[]
   substitutes?:Record<string,FreeSubstituteEntry[]>
@@ -134,6 +135,7 @@ export function normalizePlan(raw?: Partial<FreeWizardPlan>): FreeWizardPlan {
     teacherActivities: raw?.teacherActivities,
     teachingGroups:raw?.teachingGroups,
     substitutes:raw?.substitutes,
+    classroomCoverage:raw?.classroomCoverage,
     document: raw?.document,
     reduceGaps:raw?.reduceGaps ?? false,
     maxContinuous:raw?.maxContinuous ?? 0,
