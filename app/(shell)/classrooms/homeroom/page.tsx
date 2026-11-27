@@ -1,6 +1,10 @@
 'use client'
-import ClassroomManager from '@/components/settings/ClassroomManager'
+import {useState} from 'react'
+import HomeroomAssignments from '@/components/settings/HomeroomAssignments'
+import ClassroomCoverageDesk from '@/components/schedules/ClassroomCoverageDesk'
+import OnlineScheduleProvider from '@/components/schedules/OnlineScheduleProvider'
 
 export default function HomeroomTeachersPage() {
-  return <ClassroomManager mode="homeroom" />
+  const [coverage,setCoverage]=useState(false)
+  return coverage?<OnlineScheduleProvider><ClassroomCoverageDesk backLabel="กลับกำหนดครูประจำชั้น" onBack={()=>setCoverage(false)}/></OnlineScheduleProvider>:<HomeroomAssignments onCoverage={()=>setCoverage(true)}/>
 }

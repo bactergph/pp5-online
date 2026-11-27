@@ -41,11 +41,15 @@ function query(table) {
 const scope = {}
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/school-record-scope.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:scope})
 const api = {}, db = { from: query }
+const teacherOrder = {}, teacherHomeroom = {}
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/teacher-order.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:teacherOrder})
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/teacher-homeroom.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:teacherHomeroom,require:name=>name==='@/lib/teacher-order'?teacherOrder:{}})
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/(shell)/classrooms/actions.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: api, require: name => ({
   '@/lib/session': { getSession: async () => session },
   '@/lib/school-record-scope': scope,
+  '@/lib/teacher-homeroom': teacherHomeroom,
   '@/lib/supabase': { createServerClient: () => db },
   '@/lib/audit': { logActivity: async () => {} },
   '@/lib/school-education-type': { schoolLevels: () => ['ป.1'] },

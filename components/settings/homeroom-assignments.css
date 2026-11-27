@@ -1,0 +1,30 @@
+.homeroom-assignments .homeroom-purpose,.homeroom-assignments .homeroom-hint {font-size:14px;line-height:1.7;color:var(--text-3);margin:0}
+.homeroom-assignments .homeroom-controls {display:flex;flex-wrap:wrap;align-items:flex-end;gap:20px}
+.homeroom-assignments .homeroom-field {display:grid;gap:7px;flex:0 1 260px;font-weight:600}
+.homeroom-assignments .homeroom-teachers {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-left:auto;font-size:13px;color:var(--text-3)}
+.homeroom-assignments .homeroom-list-title {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.homeroom-assignments .homeroom-list-title>span {font-size:13px;color:var(--text-3)}
+.homeroom-assignments .homeroom-rows {border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-top:14px}
+.homeroom-assignments .homeroom-row {display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr) 110px;gap:16px;padding:16px;align-items:center;border-bottom:1px solid var(--border)}
+.homeroom-assignments .homeroom-row:last-child {border-bottom:0}
+.homeroom-assignments .homeroom-row>label {min-width:0}
+.homeroom-assignments .homeroom-row select {width:100%;min-width:0}
+.homeroom-assignments .homeroom-row-head {font-size:14px;font-weight:700;background:var(--bg-2,#f5f7fa)}
+.homeroom-assignments .homeroom-room {display:grid;gap:5px}
+.homeroom-assignments .homeroom-room strong {font-size:18px}
+.homeroom-assignments .homeroom-room small {font-size:12px;color:var(--text-3)}
+.homeroom-assignments .homeroom-row-actions {display:grid;gap:7px;font-size:12px;text-align:center;color:var(--text-3)}
+.homeroom-assignments .homeroom-row-actions>span {white-space:nowrap}
+.homeroom-assignments .homeroom-mobile-label {display:none}
+@media(max-width:760px){
+ .homeroom-assignments .page-hero{flex-direction:column;align-items:stretch;gap:16px}
+ .homeroom-assignments .homeroom-controls{display:grid;grid-template-columns:1fr;width:100%;gap:14px}
+ .homeroom-assignments .homeroom-teachers{margin-left:0}
+ .homeroom-assignments .homeroom-row{grid-template-columns:75px minmax(0,1fr);gap:12px;padding:14px}
+ .homeroom-assignments .homeroom-row-head{display:none}
+ .homeroom-assignments .homeroom-room{grid-row:span 3;align-self:start}
+ .homeroom-assignments .homeroom-room strong{font-size:16px}
+ .homeroom-assignments .homeroom-row>label,.homeroom-assignments .homeroom-row-actions{grid-column:2}
+ .homeroom-assignments .homeroom-mobile-label{display:block;font-size:12px;font-weight:600;margin-bottom:5px}
+ .homeroom-assignments .homeroom-row-actions{display:flex;align-items:center;justify-content:space-between}
+}

@@ -15,7 +15,7 @@ const teacherName=(t:Teacher)=>`${t.prefix||''}${t.full_name}`
 const dateLabel=(date:string)=>new Intl.DateTimeFormat('th-TH',{dateStyle:'long',timeZone:'Asia/Bangkok'}).format(new Date(date+'T12:00:00+07:00'))
 const blank=():CoverageDraft=>({date:today(),band:'primary-lower',absentIds:[],rows:[]})
 
-export default function ClassroomCoverageDesk({onBack,initialScope}:{onBack:()=>void;initialScope?:{year:string;term:number;date:string}}){
+export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='กลับตารางสอนแทน'}:{onBack:()=>void;initialScope?:{year:string;term:number;date:string};backLabel?:string}){
   const ops=useScheduleOperations(),{local}=useScheduleServices()
   const [years,setYears]=useState<{id:string;year_be:number;is_active:boolean}[]>([]),[teachers,setTeachers]=useState<Teacher[]>([])
   const [year,setYear]=useState(''),[term,setTerm]=useState(1),[rooms,setRooms]=useState<{id:string;label:string}[]>([])
@@ -94,7 +94,7 @@ export default function ClassroomCoverageDesk({onBack,initialScope}:{onBack:()=>
     }catch(e){setError(e instanceof Error?e.message:'สร้าง PDF ไม่สำเร็จ')}finally{operation.current=false;setWorking('')}
   }
   return <div className="sub-roster sub-desk schedule-workspace coverage-desk">
-    <header className="sub-roster-head"><div><button type="button" disabled={disabled} onClick={leave}><FiArrowLeft/>กลับตารางสอนแทน</button><h1>จัดครูดูแลประจำชั้นทั้งวัน</h1><p>สำหรับวันที่ครูไม่พอ · เลือกครูที่ไม่อยู่ เลือกช่วงชั้น แล้วกำหนดครูดูแลแต่ละห้อง</p></div><span className="sub-roster-storage">{local?'ข้อมูลในเครื่องนี้':'ข้อมูลของโรงเรียน'}</span></header>
+    <header className="sub-roster-head"><div><button type="button" disabled={disabled} onClick={leave}><FiArrowLeft/>{backLabel}</button><h1>จัดครูดูแลประจำชั้นทั้งวัน</h1><p>สำหรับวันที่ครูไม่พอ · เลือกครูที่ไม่อยู่ เลือกช่วงชั้น แล้วกำหนดครูดูแลแต่ละห้อง</p></div><span className="sub-roster-storage">{local?'ข้อมูลในเครื่องนี้':'ข้อมูลของโรงเรียน'}</span></header>
     <div className="sub-roster-filters"><label>ปีการศึกษา<select value={year} disabled={disabled||dirty} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y.id} value={y.id}>{y.year_be}</option>)}</select></label><label>ภาคเรียน<select value={term} disabled={disabled||dirty} onChange={e=>setTerm(Number(e.target.value))}><option value={1}>เทอม 1</option><option value={2}>เทอม 2</option></select></label><button type="button" className="sub-roster-primary" disabled={disabled||dirty||!year||!rooms.length} onClick={()=>begin()}><FiPlus/>จัดครูดูแลประจำชั้น</button></div>
     <p className="sub-desk-document-hint">เอกสารเฉพาะวันที่เลือก · ไม่เปลี่ยนครูประจำชั้นหรือตารางสอนปกติ</p>
     {error&&<p role="alert" className="sub-roster-error">{error} {!editing&&<button type="button" disabled={disabled} onClick={()=>void reload()}>โหลดใหม่</button>}</p>}
