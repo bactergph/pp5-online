@@ -17,7 +17,18 @@ try {
   await click('ครูไม่พอ · จัดครูดูแลประจำชั้น');await click('จัดครูดูแลประจำชั้น');await page.waitForSelector('.coverage-absent-list input');
   await page.evaluate(()=>{window.beforeCoverage=JSON.stringify(window.bundle.terms[2].timetable);window.pdfDownloads=[];const urls=new Map(),create=URL.createObjectURL.bind(URL);URL.createObjectURL=blob=>{const url=create(blob);urls.set(url,blob);return url};HTMLAnchorElement.prototype.click=function(){window.pdfDownloads.push({name:this.download,size:urls.get(this.href)?.size})}});
   await page.$eval('input[type=date]',el=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'2026-10-26');el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))});
+  await page.click('.coverage-multiselect summary');
   await (await page.$$('.coverage-absent-list input'))[0].click();
+  await (await page.$$('.coverage-absent-list input'))[3].click();
+  assert.equal(await page.$$eval('.coverage-selected button',rows=>rows.length),2);
+  await click('เสร็จแล้ว');
+  assert.equal(await page.$eval('.coverage-multiselect',el=>el.open),false);
+  await page.click('.coverage-selected button:last-child');
+  assert.equal(await page.$$eval('.coverage-selected button',rows=>rows.length),1);
+  await page.select('select[aria-label="เลือกช่วงชั้นดูแลประจำชั้น"]','primary-upper');
+  assert.equal(await page.$eval('.coverage-room label',el=>el.textContent.includes('ป.4/1')),true);
+  await page.select('select[aria-label="เลือกช่วงชั้นดูแลประจำชั้น"]','primary-lower');
+  const layout=await page.evaluate(()=>{const picker=document.querySelector('.coverage-picker-field').getBoundingClientRect(),selected=document.querySelector('.coverage-selected-panel').getBoundingClientRect(),band=document.querySelector('.coverage-band-row').getBoundingClientRect();return {right:selected.left>picker.right,below:band.top>picker.bottom}});assert.equal(layout.right,true);assert.equal(layout.below,true);
   let selects=await page.$$('.coverage-room select');assert.equal(selects.length,3);
   for(const select of selects)await select.select(id(2));
   await page.waitForFunction(()=>document.querySelector('.coverage-conflicts')?.textContent.includes('ติดสอน'));
