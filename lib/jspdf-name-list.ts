@@ -37,28 +37,25 @@ function nameListFileName(classroomLabel: string, yearBe: number) {
 export async function buildStudentNameListPdfBlob(input: NameListPdfInput) {
   if (!input.students.length) throw Error('ห้องนี้ยังไม่มีรายชื่อนักเรียน')
   const scores = input.withScoreTable === true
-  const count = input.scoreColumns ?? 20
+  const count = input.scoreColumns ?? 10
   if (scores && (!Number.isInteger(count) || count < 5 || count > 25)) throw Error('จำนวนช่องคะแนนต้องอยู่ระหว่าง 5 ถึง 25 ช่อง')
   const doc = new jsPDF({ orientation: input.orientation || 'portrait', unit: 'mm', format: 'a4', compress: true })
   await applyThaiFonts(doc)
-  const width=doc.internal.pageSize.getWidth(), height=doc.internal.pageSize.getHeight(), margin=14, content=width-margin*2
+  const width=doc.internal.pageSize.getWidth(), height=doc.internal.pageSize.getHeight(), margin=12, content=width-margin*2
   const text=(value:string|string[],x:number,y:number,size=16,bold=false,center=false)=>{doc.setFont('THSarabunNew',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(0);doc.text(value,x,y,{align:center?'center':'left',lineHeightFactor:1.15})}
-  doc.setFont('THSarabunNew','bold');doc.setFontSize(18)
+  doc.setFont('THSarabunNew','bold');doc.setFontSize(20)
   const schoolLines=doc.splitTextToSize(input.schoolName||'โรงเรียน',content) as string[]
-  const schoolY=17,titleY=schoolY+(schoolLines.length-1)*7+8
-  const title=scores?'บัญชีรายชื่อนักเรียนและแบบบันทึกคะแนน':'บัญชีรายชื่อนักเรียน'
-  doc.setFont('THSarabunNew','normal');doc.setFontSize(15)
-  const subjectLines=scores?doc.splitTextToSize('รายวิชา '+(input.subjectName?.trim()||'................................................................................................'),content) as string[]:[]
-  const tableY=titleY+17+(scores?subjectLines.length*6+3:0)
+  const schoolY=17,titleY=schoolY+(schoolLines.length-1)*8+9
+  const title='บัญชีรายชื่อนักเรียน'
+  const tableY=titleY+20
   const headers=new Set<number>()
   const header=()=>{const page=doc.getCurrentPageInfo().pageNumber;if(headers.has(page))return;headers.add(page)
-    text(schoolLines,width/2,schoolY,18,true,true);text(title,width/2,titleY,18,true,true)
+    text(schoolLines,width/2,schoolY,20,true,true);text(title,width/2,titleY,20,true,true)
     text('ชั้น '+input.classroomLabel+'     '+(input.semester?'ภาคเรียนที่ '+input.semester+'     ':'')+'ปีการศึกษา '+input.yearBe,width/2,titleY+7,16,false,true)
-    if(scores)text(subjectLines,margin,titleY+15,15)
   }
   header()
-  const nameWidth=scores?(input.orientation==='landscape'?80:65):content-35
-  const scoreWidth=(content-12-23-nameWidth)/count
+  const nameWidth=scores?(input.orientation==='landscape'?88:70):content-36
+  const scoreWidth=(content-12-24-nameWidth)/count
   autoTable(doc,{
     startY:tableY,margin:{left:margin,right:margin,top:tableY,bottom:16},theme:'grid',showHead:'everyPage',rowPageBreak:'avoid',
     head:[['เลขที่','รหัสนักเรียน','ชื่อ–นามสกุล',...(scores?Array(count).fill(''):[])]],
@@ -66,9 +63,9 @@ export async function buildStudentNameListPdfBlob(input: NameListPdfInput) {
       String(student.student_number||''),student.student_code||'',
       [(student.prefix||'')+student.first_name,student.last_name].filter(Boolean).join(' '),...(scores?Array(count).fill(''):[]),
     ]),
-    styles:{font:'THSarabunNew',fontSize:14,textColor:0,lineColor:70,lineWidth:.18,fillColor:255,cellPadding:{top:.4,bottom:.4,left:1.4,right:1.4},minCellHeight:6.5,valign:'middle',overflow:'linebreak'},
-    headStyles:{fontStyle:'bold',fillColor:245,textColor:0,halign:'center',minCellHeight:scores?11:8},
-    columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:23,halign:'center'},2:{cellWidth:nameWidth},...Object.fromEntries(Array.from({length:scores?count:0},(_,i)=>[i+3,{cellWidth:scoreWidth,halign:'center'}]))},
+    styles:{font:'THSarabunNew',fontSize:16,textColor:0,lineColor:90,lineWidth:.18,fillColor:255,cellPadding:{top:1.2,bottom:1.2,left:1.5,right:1.5},minCellHeight:9.5,valign:'middle',overflow:'linebreak'},
+    headStyles:{fontStyle:'bold',fillColor:248,textColor:0,halign:'center',minCellHeight:12},
+    columnStyles:{0:{cellWidth:12,halign:'center'},1:{cellWidth:24,halign:'center'},2:{cellWidth:nameWidth},...Object.fromEntries(Array.from({length:scores?count:0},(_,i)=>[i+3,{cellWidth:scoreWidth,halign:'center'}]))},
     didDrawPage:header,
   })
   for(let page=1;page<=doc.getNumberOfPages();page++){doc.setPage(page);text('จำนวนนักเรียน '+input.students.length+' คน',margin,height-9,12);text('หน้า '+page+' / '+doc.getNumberOfPages(),width-margin-10,height-9,12,false,true)}

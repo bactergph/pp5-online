@@ -23,10 +23,9 @@ export default function NameListExportPage() {
   const [queued, setQueued] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [withScores,setWithScores]=useState(false)
-  const [scoreColumns,setScoreColumns]=useState(20)
+  const [scoreColumns,setScoreColumns]=useState(10)
   const [orientation,setOrientation]=useState<'portrait'|'landscape'>('portrait')
   const [semester,setSemester]=useState('')
-  const [subjectName,setSubjectName]=useState('')
   const [lastLabel, setLastLabel] = useState<string | null>(null)
 
   useEffect(() => {
@@ -107,7 +106,7 @@ export default function NameListExportPage() {
           yearBe: data.yearBe,
           classroomLabel: data.classroomLabel,
           students: data.students,
-          withScoreTable:withScores,scoreColumns,orientation,semester,subjectName,
+          withScoreTable:withScores,scoreColumns,orientation,semester,
         })
       },
     })
@@ -190,8 +189,7 @@ export default function NameListExportPage() {
             <label style={{display:'grid',gap:6}}><span className="form-label">ภาคเรียนบนเอกสาร</span><select className="form-input" value={semester} onChange={e=>setSemester(e.target.value)}><option value="">ทั้งปีการศึกษา / ไม่ระบุเทอม</option><option value="1">ภาคเรียนที่ 1</option><option value="2">ภาคเรียนที่ 2</option></select></label>
             {withScores&&<label style={{display:'grid',gap:6}}><span className="form-label">จำนวนช่องคะแนน</span><select className="form-input" value={scoreColumns} onChange={e=>setScoreColumns(Number(e.target.value))}>{[5,10,15,20,25].map(n=><option key={n} value={n}>{n} ช่อง</option>)}</select></label>}
           </div>
-          {withScores&&<label style={{display:'grid',gap:6,marginTop:14}}><span className="form-label">รายวิชา (เว้นว่างเพื่อเขียนเอง)</span><input className="form-input" maxLength={150} value={subjectName} onChange={e=>setSubjectName(e.target.value)} placeholder="เช่น คณิตศาสตร์"/></label>}
-          <p style={{margin:'12px 0 0',fontSize:13,color:'var(--text-3)'}}>{withScores?`พิมพ์รายชื่อพร้อมช่องว่าง ${scoreColumns} ช่องต่อคนสำหรับกรอกคะแนน หากต้องการช่องกว้างขึ้นให้เลือกแนวนอน`:'พิมพ์เลขที่ รหัสนักเรียน และชื่อ–นามสกุล โดยไม่มีช่องคะแนน'}</p>
+          <p style={{margin:'12px 0 0',fontSize:13,color:'var(--text-3)'}}>{withScores?`ตัวอักษรขนาด 16 · แถวสูงขึ้น · ${scoreColumns} ช่องต่อคน เลือกช่องน้อยลงหรือแนวนอนเพื่อให้ช่องเขียนกว้างขึ้น`:'พิมพ์เลขที่ รหัสนักเรียน และชื่อ–นามสกุล โดยไม่มีช่องคะแนน'}</p>
         </fieldset>
 
         {error && (
@@ -208,7 +206,7 @@ export default function NameListExportPage() {
             {queued ? 'ใส่คิวแล้ว...' : 'สร้าง PDF สำหรับพิมพ์'}
           </button>
           <span style={{ fontSize: 13, color: 'var(--text-3)' }}>
-            เอกสาร A4 · ชื่อเต็ม · พร้อมพิมพ์
+            เอกสาร A4 · ตัวอักษรขนาด 16 · ช่องเขียนขนาดใหญ่
           </span>
         </div>
 

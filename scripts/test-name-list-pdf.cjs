@@ -24,11 +24,13 @@ const build=load('lib/jspdf-name-list.ts').buildStudentNameListPdfBlob;
  const base={schoolName:'โรงเรียนทดสอบเอกสารรายชื่อนักเรียน',yearBe:2569,classroomLabel:'ม.1/1',students};
  for(const [name,options] of [['names',{}],['scores-30',{withScoreTable:true,students:students.slice(0,30)}],['scores-50',{withScoreTable:true}],['landscape-25',{withScoreTable:true,scoreColumns:25,orientation:'landscape'}],['long-names',{withScoreTable:true,schoolName:'โรงเรียนสาธิตทดสอบการจัดการเรียนการสอนและส่งออกเอกสารรายชื่อนักเรียน',students:Array.from({length:80},(_,i)=>({...students[i%50],student_number:i+1,first_name:'ทดสอบชื่อที่ยาวเป็นพิเศษ',last_name:'ทดสอบนามสกุลที่ยาวเป็นพิเศษ'}))}]]){
   const input={...base,...options},result=await build(input),{doc,events}=documents.at(-1);const table=doc.lastAutoTable;
-  assert.equal(table.body.length,input.students.length,'All students survive pagination');assert.equal(table.columns.length,input.withScoreTable?3+(input.scoreColumns||20):3);
+  assert.equal(table.body.length,input.students.length,'All students survive pagination');assert.equal(table.columns.length,input.withScoreTable?3+(input.scoreColumns||10):3);
   assert.ok(events.some(e=>e.text.includes('นักเรียนทดสอบ1 สกุลตัวอย่าง')||e.text.includes('ทดสอบชื่อที่ยาว')),'Given name and surname separated');
   assert.ok(!events.some(e=>e.text.includes('jsPDF')||e.text.includes('บนเครื่องผู้ใช้')));
   for(const e of events)assert.ok(e.y<=doc.internal.pageSize.getHeight()-7,'Text stays inside page');
-  if(name==='scores-30')assert.equal(doc.getNumberOfPages(),1);
+  assert.ok(table.body.every(row=>row.height>=9.5),'Larger writing rows');
+  assert.ok(!events.some(e=>e.text.includes('รายวิชา')),'No subject line or placeholder');
+  assert.ok(events.filter(e=>e.text.includes('นักเรียนทดสอบ')||e.text.includes('ทดสอบชื่อที่ยาว')).every(e=>e.size===16),'Student names use size 16');
   fs.writeFileSync(path.join(out,name+'.pdf'),Buffer.from(await result.blob.arrayBuffer()));console.log('PASS '+name+': '+doc.getNumberOfPages()+' pages');
  }
  await assert.rejects(build({...base,students:[]}),/ไม่มีรายชื่อ/);await assert.rejects(build({...base,withScoreTable:true,scoreColumns:99}),/จำนวนช่อง/);
