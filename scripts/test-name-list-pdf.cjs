@@ -29,6 +29,11 @@ const build=load('lib/jspdf-name-list.ts').buildStudentNameListPdfBlob;
   assert.ok(!events.some(e=>e.text.includes('jsPDF')||e.text.includes('บนเครื่องผู้ใช้')));
   for(const e of events)assert.ok(e.y<=doc.internal.pageSize.getHeight()-7,'Text stays inside page');
   assert.ok(table.body.every(row=>row.height>=9.5),'Larger writing rows');
+  if(input.withScoreTable){
+   const previous=(doc.internal.pageSize.getWidth()-24-12-24-(input.orientation==='landscape'?88:70))/(input.scoreColumns||10)
+   assert.ok(Math.abs(table.columns[3].width-previous*1.3)<.001,'Writing columns exactly 30% wider')
+   assert.ok(Math.abs(table.columns.reduce((sum,col)=>sum+col.width,0)-(doc.internal.pageSize.getWidth()-20))<.001,'Table fits printable width')
+  }
   assert.ok(!events.some(e=>e.text.includes('รายวิชา')),'No subject line or placeholder');
   assert.ok(events.filter(e=>e.text.includes('นักเรียนทดสอบ')||e.text.includes('ทดสอบชื่อที่ยาว')).every(e=>e.size===16),'Student names use size 16');
   fs.writeFileSync(path.join(out,name+'.pdf'),Buffer.from(await result.blob.arrayBuffer()));console.log('PASS '+name+': '+doc.getNumberOfPages()+' pages');
