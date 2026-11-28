@@ -66,7 +66,6 @@ export default function TeachingScheduleEntry() {
   const requestId = useRef(0)
   const [selectedTeacher, setSelectedTeacher] = useState('')
   const [canEdit, setCanEdit] = useState(false)
-  const [role, setRole] = useState('')
   const [alert, setAlert] = useState<{ type: 'success' | 'error'; title: string; message?: string } | null>(null)
 
   const teacherLabel = useMemo(() => {
@@ -87,7 +86,6 @@ export default function TeachingScheduleEntry() {
         fetchPeriodTimes(),
       ])
       setCanEdit(data.canEdit)
-      setRole(data.role)
       setYears(data.years as Year[])
       setTeachers(data.teachers as Teacher[])
       setPeriodTimes(periodData.times as PeriodTimeRow[])
@@ -187,9 +185,9 @@ export default function TeachingScheduleEntry() {
           <div className="schedule-field">
             <label>ครูผู้สอน</label>
             <select
+              aria-label="ครูผู้สอน"
               value={selectedTeacher}
               onChange={e => setSelectedTeacher(e.target.value)}
-              disabled={role === 'teacher'}
             >
               <TeacherOptions teachers={teachers} label={teacher => `${teacher.prefix || ''} ${teacher.full_name || ''}`.trim()} />
             </select>

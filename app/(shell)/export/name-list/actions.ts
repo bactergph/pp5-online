@@ -2,22 +2,33 @@
 
 import { createServerClient } from '@/lib/supabase'
 import { getSession } from '@/lib/session'
-import { fetchReportInit } from '@/app/(shell)/reports/actions'
+import {SCHEDULE_VIEW_ROLES} from '@/lib/schedules'
+
+async function requireNameListSession(){
+  const session=await getSession()
+  if(!session?.schoolId||session.mustChangePassword||!SCHEDULE_VIEW_ROLES.includes(session.role as typeof SCHEDULE_VIEW_ROLES[number]))throw Error('ไม่มีสิทธิ์พิมพ์รายชื่อนักเรียน')
+  return {...session,schoolId:session.schoolId}
+}
 
 export async function fetchNameListExportInit() {
-  const [teaching,homeroom]=await Promise.all([fetchReportInit(),fetchReportInit('pp5-class')])
-  return {...teaching,classrooms:[...new Map([...teaching.classrooms,...homeroom.classrooms].map(room=>[room.id,room])).values()]}
+  const session=await requireNameListSession(),db=createServerClient()
+  const [years,classrooms]=await Promise.all([
+    db.from('academic_years').select('id,year_be,is_active').eq('school_id',session.schoolId).order('year_be',{ascending:false}),
+    db.from('classrooms').select('id,level,room,academic_year_id').eq('school_id',session.schoolId).order('level').order('room').order('id'),
+  ])
+  if(years.error||classrooms.error)throw Error('โหลดปีการศึกษาหรือห้องเรียนไม่สำเร็จ กรุณาลองใหม่')
+  return {years:years.data||[],classrooms:classrooms.data||[]}
 }
 
 export async function fetchNameListStudents(classroomId: string) {
-  const session = await getSession()
-  if (!session?.schoolId) throw new Error('ไม่มีสิทธิ์')
+  const session = await requireNameListSession()
 
   const db = createServerClient()
   const { data: classroom } = await db
     .from('classrooms')
     .select('id, level, room, school_id, academic_year_id')
     .eq('id', classroomId)
+    .eq('school_id',session.schoolId)
     .maybeSingle()
 
   if (!classroom || classroom.school_id !== session.schoolId) {

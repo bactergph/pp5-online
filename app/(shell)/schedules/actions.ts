@@ -300,7 +300,7 @@ function teachingPdfGrid(cells: Record<string, { subject_line: string; room_line
 
 export async function fetchTeachingScheduleGrid(teacherId: string, yearId: string, semester = 1) {
   const session = await requireScheduleSession()
-  if (session.role === 'teacher' && teacherId !== session.userId) throw new Error('ไม่มีสิทธิ์ดูตารางสอนของครูท่านอื่น')
+  await requireSchoolTeachers(session.schoolId,[teacherId])
   const data = await loadSchedule(session.schoolId, yearId, semester)
   const levels = await homeroomLevels(session.schoolId || '')
   return teachingCells(data, teacherId, levels.get(teacherId)?.level)
@@ -310,7 +310,7 @@ export async function fetchTeachingScheduleGrid(teacherId: string, yearId: strin
 export async function fetchSchedulePdfGrids(yearId: string, semester: number, kind: 'class' | 'teaching', ids: string[]) {
   const session = await requireScheduleSession()
   if (!ids.length || ids.length > 200) throw new Error('เลือกห้องหรือครูได้ครั้งละ 1–200 รายการ')
-  if (kind === 'teaching' && session.role === 'teacher' && ids.some(id => id !== session.userId)) throw new Error('ไม่มีสิทธิ์ดูตารางสอนของครูท่านอื่น')
+  if (kind === 'teaching') await requireSchoolTeachers(session.schoolId,ids)
   const data = await loadSchedule(session.schoolId, yearId, semester)
   const levels = kind === 'teaching' ? await homeroomLevels(session.schoolId || '') : new Map()
   const result: Record<string, Record<string, { line1: string; line2: string; line3?: string; line4?: string }>> = {}
@@ -321,6 +321,14 @@ export async function fetchSchedulePdfGrids(yearId: string, semester: number, ki
     } else result[id] = teachingPdfGrid(teachingCells(data, id, levels.get(id)?.level))
   }
   return result
+}
+
+async function requireSchoolTeachers(schoolId:string|null,ids:string[]){
+  if(!schoolId)throw Error('ไม่พบโรงเรียน')
+  const result=await createServerClient().from('users').select('id').eq('school_id',schoolId).in('id',ids)
+  if(result.error)throw Error('ตรวจข้อมูลครูไม่สำเร็จ กรุณาลองใหม่')
+  const allowed=new Set((result.data||[]).map(teacher=>teacher.id))
+  if(ids.some(id=>!allowed.has(id)))throw Error('ไม่พบครูในโรงเรียนนี้')
 }
 
 export async function fetchPeriodTimes(yearId?:string,semester=1) {
