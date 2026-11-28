@@ -1,3 +1,4 @@
+import {documentFooterNote,type DocumentNoteChange} from './document-footer-note'
 import {teacherActivityRosterBusy} from './schedule-teacher-activities'
 import 'server-only'
 import {rosterPeriodClock} from './schedule-period-profiles'
@@ -61,14 +62,15 @@ export async function documentDay(date:string,year:string,term=1,readOnly=false)
   return {day:{id:document.id,date:document.date,day_of_week:day,note:document.note},day_label:SCHEDULE_DAYS.find(item=>item.value===day)?.label||'',teacher_names:names,classrooms:(rooms.data||[]).map(room=>({id:room.id,label:`${room.level}/${room.room}`})),entries:document.entries.map(row=>({...row,...rosterPeriodClock(schedule.data?.periodTimes||[],(rooms.data||[]).find(c=>c.id===row.classroom_id)?.level||'',row.period)})),
     busy:[...teacherActivityRosterBusy(schedule.data?.periodTimes||[],day),...(blocks.data||[]).map(row=>({teacherId:row.teacher_id,period:row.period,...rosterPeriodClock(schedule.data?.periodTimes||[],'',row.period),kind:'block' as const})),...schedule.data?substituteTimetableForDay(schedule.data,day).flatMap(slot=>slot.teacherIds.map(teacherId=>({teacherId,period:slot.period,...rosterPeriodClock(schedule.data?.periodTimes||[],(rooms.data||[]).find(c=>c.id===slot.classroom_id)?.level||'',slot.period),kind:slot.activity?'activity' as const:'lesson' as const,label:slot.subject_label,roomLabel:slot.room_label}))):[]] as SubstituteBusy[],period_times:schedule.data?.periodTimes??null,availability_warning:schedule.error||(blocks.error?'ตรวจคาบว่างที่ล็อกไว้ไม่สำเร็จ':'')}
 }
-export async function saveDocument(id:string,expected:SubstituteRosterEntry[],rows:SubstituteRosterEntry[]){
+export async function saveDocument(id:string,expected:SubstituteRosterEntry[],rows:SubstituteRosterEntry[],noteChange?:DocumentNoteChange){
   const {session,db,document}=await documentFor(id)
   if(!Array.isArray(rows)||rows.length>2000)throw Error('รายการเอกสารไม่ถูกต้อง')
   const users=await db.from('users').select('id,prefix,full_name').eq('school_id',session.schoolId);fail(users.error)
   if(rows.some(row=>typeof row.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.id)))throw Error('รหัสรายการเอกสารไม่ถูกต้อง')
   const names=Object.fromEntries((users.data||[]).map(user=>[user.id,`${user.prefix||''}${user.full_name}`]))
   const entries=prepareSubstituteDocument(rows,document.entries,names)
-  const saved=await db.rpc('save_substitute_document',{p_school:session.schoolId,p_document:id,p_actor:session.userId,p_expected:substituteRosterSnapshot(expected),p_rows:entries});fail(saved.error);return {ok:true}
+  const args={p_school:session.schoolId,p_document:id,p_actor:session.userId,p_expected:substituteRosterSnapshot(expected),p_rows:entries}
+  const saved=noteChange?await db.rpc('save_substitute_document_with_note',{...args,p_expected_note:noteChange.expectedNote,p_note:documentFooterNote(noteChange.note)}):await db.rpc('save_substitute_document',args);fail(saved.error);return {ok:true}
 }
 export async function deleteDocumentEntries(id:string,expected:SubstituteRosterEntry[],ids:string[]){
   const {session,db}=await documentFor(id)

@@ -360,3 +360,9 @@
   .sub-roster.sub-desk.coverage-desk .coverage-room select{font-size:13px;padding-left:8px;padding-right:22px}
  }
 }
+
+@media screen {
+ .sub-roster .sub-document-footer-note {display:grid;gap:8px;margin:16px 0;font-weight:600}
+ .sub-roster textarea[aria-label="หมายเหตุท้ายเอกสาร"] {display:block;box-sizing:border-box;border:1px solid var(--sub-line);border-radius:10px;padding:12px;font:inherit;line-height:1.6;color:var(--sub-ink);background:#fff;resize:vertical;min-height:100px}
+ .sub-roster textarea[aria-label="หมายเหตุท้ายเอกสาร"]:focus-visible {outline:2px solid var(--sub-blue);outline-offset:2px}
+}

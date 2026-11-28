@@ -482,9 +482,9 @@ export async function loadSubstituteRosterSlots(date:string,year:string,teachers
   const mod=await import('./extended-actions')
   return mod.loadSubstituteRosterSlots(date,year,teachers,term)
 }
-export async function saveSubstituteRoster(dayId:string,expected:import('@/lib/substitute-roster').SubstituteRosterEntry[],rows:import('@/lib/substitute-roster').SubstituteRosterEntry[]) {
+export async function saveSubstituteRoster(dayId:string,expected:import('@/lib/substitute-roster').SubstituteRosterEntry[],rows:import('@/lib/substitute-roster').SubstituteRosterEntry[],noteChange?:import('@/lib/document-footer-note').DocumentNoteChange) {
   const mod=await import('./extended-actions')
-  return scheduleResult(()=>mod.saveSubstituteRoster(dayId,expected,rows))
+  return scheduleResult(()=>mod.saveSubstituteRoster(dayId,expected,rows,noteChange))
 }
 export async function fetchSubstitutePdfContext() {
   const mod = await import('./extended-actions')

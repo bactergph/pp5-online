@@ -1,3 +1,4 @@
+import {documentFooterNote} from './document-footer-note'
 import {validatePeriodProfiles} from './schedule-period-profiles'
 import {validateTeacherActivities} from './schedule-teacher-activities'
 import type {PeriodTimeRow} from './schedule-helpers'
@@ -47,6 +48,7 @@ export function readDeviceBackup(raw:unknown,teacherLimit?:number):DeviceBundle 
     if(plan.document!==undefined&&(!record(plan.document)||['schoolName','academicYear','printDate','academicHeadName','directorName'].some(key=>!text((plan.document as Record<string,unknown>)[key]))))return invalid()
     if(record(plan.document)&&plan.document.logoDataUrl!==undefined&&!validDeviceLogo(plan.document.logoDataUrl))return invalid()
     if(plan.reduceGaps!==undefined&&typeof plan.reduceGaps!=='boolean'||plan.maxContinuous!==undefined&&(!integer(plan.maxContinuous)||Number(plan.maxContinuous)<0||Number(plan.maxContinuous)>8))return invalid()
+    if(plan.substituteNotes!==undefined){if(!record(plan.substituteNotes))return invalid();for(const [date,note] of Object.entries(plan.substituteNotes)){if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return invalid();documentFooterNote(note)}}
     validateCoverageDocuments(plan.classroomCoverage)
     const normalized=normalizePlan(plan as Partial<FreeWizardPlan>)
     validateTeacherActivities(normalized.teacherActivities,normalized.teachers.map(teacher=>teacher.id))

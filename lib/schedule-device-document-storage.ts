@@ -9,7 +9,8 @@ export function splitDeviceDocuments(data:unknown){
     if(!object(value)||!object(value.terms))return value
     return {...value,terms:Object.fromEntries(Object.entries(value.terms).map(([term,plan])=>{
       if(!object(plan))return [term,plan]
-      const {substitutes,classroomCoverage,...schedule}=plan
+      const {substitutes,classroomCoverage,substituteNotes,...schedule}=plan
+      documents[`${prefix}:${term}:notes`]=substituteNotes||{}
       documents[`${prefix}:${term}:coverage`]=classroomCoverage||[]
       const names=new Map(Array.isArray(plan.teachers)?plan.teachers.filter(object).map(teacher=>[teacher.id,teacher.name]):[])
       documents[`${prefix}:${term}`]=object(substitutes)?Object.fromEntries(Object.entries(substitutes).map(([date,rows])=>[date,Array.isArray(rows)?rows.map(row=>object(row)?{...row,absentTeacherName:row.absentTeacherName||names.get(row.absentTeacherId),substituteTeacherName:row.substituteTeacherName||names.get(row.substituteTeacherId)}:row):rows])):{}
@@ -25,7 +26,7 @@ export function splitDeviceDocuments(data:unknown){
 export function joinDeviceDocuments<T>(data:T,documents:DeviceDocumentStore={}):T{
   const workspace=(value:unknown,prefix:string):unknown=>{
     if(!object(value)||!object(value.terms))return value
-    return {...value,terms:Object.fromEntries(Object.entries(value.terms).map(([term,plan])=>[term,object(plan)?{...plan,substitutes:documents[`${prefix}:${term}`]??plan.substitutes??{},classroomCoverage:documents[`${prefix}:${term}:coverage`]??plan.classroomCoverage??[]}:plan]))}
+    return {...value,terms:Object.fromEntries(Object.entries(value.terms).map(([term,plan])=>[term,object(plan)?{...plan,substituteNotes:documents[`${prefix}:${term}:notes`]??plan.substituteNotes??{},substitutes:documents[`${prefix}:${term}`]??plan.substitutes??{},classroomCoverage:documents[`${prefix}:${term}:coverage`]??plan.classroomCoverage??[]}:plan]))}
   }
   if(!object(data))return data
   const combined={...workspace(data,'current') as ObjectValue}

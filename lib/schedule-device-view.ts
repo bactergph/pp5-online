@@ -12,7 +12,7 @@ export function deviceDataKey(value:unknown) {
   return JSON.stringify(value,(_key,item)=>item && typeof item==='object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))) : item)
 }
 /** Printing a substitute document never invalidates a normal timetable draft. */
-export function deviceScheduleKey(plan:FreeWizardPlan){const schedule={...plan};delete schedule.substitutes;delete schedule.classroomCoverage;return deviceDataKey(schedule)}
+export function deviceScheduleKey(plan:FreeWizardPlan){const schedule={...plan};delete schedule.substitutes;delete schedule.substituteNotes;delete schedule.classroomCoverage;return deviceDataKey(schedule)}
 
 /** Pure adapters for the same presentation components used by the online wizard. */
 export function devicePreparation(plan: FreeWizardPlan): Preparation {

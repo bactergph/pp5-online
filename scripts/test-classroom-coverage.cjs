@@ -6,7 +6,7 @@ async function test(){
  const plan={...free.normalizePlan({teachers,rooms,substitutes:{}}),substitutes:{}}
  let bundle={year:'2569',semester:2,terms:{1:structuredClone(plan),2:structuredClone(plan)}},failWrite=false
  const api=load('lib/schedule-device-services.ts').createDeviceScheduleServices({read:()=>bundle,write:async next=>{if(failWrite)return false;bundle=next;return true}})
- const draft={date:'2026-11-27',band:'primary-lower',absentIds:['a'],rows:[{roomId:'r1',teacherId:'b'},{roomId:'r2',teacherId:'b'}]}
+ const draft={date:'2026-11-27',band:'primary-lower',absentIds:['a'],note:'คาบคอมสอนปกติ คาบว่ายน้ำสอนปกติ',rows:[{roomId:'r1',teacherId:'b'},{roomId:'r2',teacherId:'b'}]}
  assert.equal(model.coverageBand('อ.1/2'),'kindergarten');assert.equal(model.coverageBand('ม.6/1'),'secondary-upper')
  assert.throws(()=>model.prepareCoverage({...draft,rows:[{roomId:'r3',teacherId:'b'}]},teachers,rooms),/ช่วงชั้น/)
  assert.throws(()=>model.prepareCoverage({...draft,rows:[{roomId:'r1',teacherId:'a'}]},teachers,rooms),/ครู/)
@@ -24,7 +24,7 @@ async function test(){
  assert.match((await api.saveClassroomCoverage('2569',2,draft,saved.id,0)).error,/แก้ไข/)
  failWrite=true;assert.match((await api.saveClassroomCoverage('2569',2,draft,saved.id,1)).error,/ไม่สำเร็จ/);failWrite=false
  const update=await api.saveClassroomCoverage('2569',2,{...draft,rows:[{roomId:'r1',teacherId:'c'},{roomId:'r2',teacherId:'b'}]},saved.id,1);assert.ok(!update.error,update.error);const edited=update.data
- assert.equal(edited.revision,2)
+ assert.equal(edited.revision,2);assert.equal(edited.note,draft.note)
  const split=storage.splitDeviceDocuments(bundle),joined=storage.joinDeviceDocuments(split.schedule,split.documents)
  assert.equal(JSON.stringify(split.schedule).includes('classroomCoverage'),false)
  assert.equal(joined.terms[2].classroomCoverage[0].rows[0].teacherName,'ครูอีกคน')
@@ -40,7 +40,7 @@ async function test(){
   const {doc,events,result}=await buildCoveragePdf({...base,document})
   assert.equal(doc.internal.pageSize.getWidth()<doc.internal.pageSize.getHeight(),true)
   assert.equal(events.filter(e=>e.text==='นางสาวครูดูแลประจำชั้น นามสกุลทดสอบ').length,count)
-  assert.equal(events.filter(e=>e.text==='หัวหน้าวิชาการ').length,1)
+  assert.equal(events.filter(e=>e.text==='หัวหน้าวิชาการ').length,1);assert.ok(events.some(e=>e.text.includes('คาบคอมสอนปกติ')))
   assert.ok(events.every(e=>e.y<=289),'No text outside the page')
   if(count===9)assert.equal(doc.getNumberOfPages(),1);else assert.ok(doc.getNumberOfPages()>1)
   fs.mkdirSync('tmp/pdfs/coverage',{recursive:true});fs.writeFileSync(`tmp/pdfs/coverage/${count}-rooms.pdf`,Buffer.from(await result.blob.arrayBuffer()))

@@ -8,6 +8,7 @@ for(const role of ['admin','teacher','principal','academic_head','district']){
   if(role!=='district')assert.ok(!results.some(result=>result.href.startsWith('/district')))
   if(role==='teacher')assert.ok(!search(sections,'บุคลากร').some(result=>result.href==='/settings/users'))
 }
+for(const role of ['teacher','academic_head'])assert.ok(search(build(role,false),'รายชื่อนักเรียน').some(r=>r.href==='/export/name-list'),'Teacher and academic head can access roster export')
 const admin=build('admin',false)
 assert.ok(search(admin,'ปพ5').length,'Punctuation-free Thai terms must match ปพ.5')
 assert.ok(search(admin,'ตาราง พิมพ์').length,'Search matches a child and its parent together')

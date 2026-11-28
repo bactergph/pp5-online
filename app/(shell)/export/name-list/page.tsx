@@ -189,7 +189,7 @@ export default function NameListExportPage() {
             <label style={{display:'grid',gap:6}}><span className="form-label">ภาคเรียนบนเอกสาร</span><select className="form-input" value={semester} onChange={e=>setSemester(e.target.value)}><option value="">ทั้งปีการศึกษา / ไม่ระบุเทอม</option><option value="1">ภาคเรียนที่ 1</option><option value="2">ภาคเรียนที่ 2</option></select></label>
             {withScores&&<label style={{display:'grid',gap:6}}><span className="form-label">จำนวนช่องคะแนน</span><select className="form-input" value={scoreColumns} onChange={e=>setScoreColumns(Number(e.target.value))}>{[5,10,15,20,25].map(n=><option key={n} value={n}>{n} ช่อง</option>)}</select></label>}
           </div>
-          <p style={{margin:'12px 0 0',fontSize:13,color:'var(--text-3)'}}>{withScores?`ตัวอักษรขนาด 16 · แถวสูงขึ้น · ${scoreColumns} ช่องต่อคน เลือกช่องน้อยลงหรือแนวนอนเพื่อให้ช่องเขียนกว้างขึ้น`:'พิมพ์เลขที่ รหัสนักเรียน และชื่อ–นามสกุล โดยไม่มีช่องคะแนน'}</p>
+          <p style={{margin:'12px 0 0',fontSize:13,color:'var(--text-3)'}}>{withScores?`${scoreColumns} ช่องต่อคน · ปรับขนาดชื่อและความสูงแถวตามจำนวนคน เพื่อให้ห้องทั่วไปไม่เกิน 50 คนอยู่ใน A4 หน้าเดียว`:'พิมพ์เลขที่ รหัสนักเรียน และชื่อ–นามสกุล โดยไม่มีช่องคะแนน'}</p>
         </fieldset>
 
         {error && (
@@ -206,7 +206,7 @@ export default function NameListExportPage() {
             {queued ? 'ใส่คิวแล้ว...' : 'สร้าง PDF สำหรับพิมพ์'}
           </button>
           <span style={{ fontSize: 13, color: 'var(--text-3)' }}>
-            เอกสาร A4 · ตัวอักษรขนาด 16 · ช่องเขียนขนาดใหญ่
+            เอกสาร A4 · ปรับขนาดชื่อให้พอดีหน้า · ช่องคะแนนกว้าง
           </span>
         </div>
 

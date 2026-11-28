@@ -53,6 +53,7 @@ export type FreeWizardPlan = {
   classroomCoverage?:import('./classroom-coverage').CoverageDocument[]
   teacherActivities?:TeacherScheduleActivity[]
   teachingGroups?:JointTeachingGroup[]
+  substituteNotes?:Record<string,string>
   substitutes?:Record<string,FreeSubstituteEntry[]>
   document?: DeviceDocumentSettings
   reduceGaps?:boolean
@@ -135,6 +136,7 @@ export function normalizePlan(raw?: Partial<FreeWizardPlan>): FreeWizardPlan {
     teacherActivities: raw?.teacherActivities,
     teachingGroups:raw?.teachingGroups,
     substitutes:raw?.substitutes,
+    substituteNotes:raw?.substituteNotes,
     classroomCoverage:raw?.classroomCoverage,
     document: raw?.document,
     reduceGaps:raw?.reduceGaps ?? false,

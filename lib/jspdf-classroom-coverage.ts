@@ -1,3 +1,4 @@
+import {appendDocumentNote} from './jspdf-document-note'
 import {jsPDF} from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import {applyThaiFonts,loadImageDataUrl} from './jspdf-thai-font'
@@ -31,7 +32,8 @@ export async function buildClassroomCoveragePdf(input:{document:CoverageDocument
   header()
   autoTable(doc,{startY:tableY,margin:{left:margin,right:margin,top:tableY,bottom:signerHeight+25},theme:'grid',showHead:'everyPage',rowPageBreak:'avoid',head:[['ระดับชั้น / ห้อง','ครูเข้าดูแลประจำชั้นทั้งวัน']],body:record.rows.map(row=>[row.roomLabel,row.teacherName]),styles:{font:'THSarabunNew',fontSize:16,textColor:0,lineColor:80,lineWidth:.18,cellPadding:2.2,minCellHeight:12,valign:'middle',overflow:'linebreak'},headStyles:{fontStyle:'bold',fillColor:242,textColor:0,halign:'center'},alternateRowStyles:{fillColor:255},columnStyles:{0:{cellWidth:48,halign:'center'},1:{cellWidth:134}},didDrawPage:header})
   const end=(doc as jsPDF&{lastAutoTable:{finalY:number}}).lastAutoTable.finalY
-  const signY=end+15
+  const noteY=appendDocumentNote(doc,record.note,{y:end,top:tableY,bottom:297-signerHeight-25,left:margin,width:content,header})
+  const signY=noteY+15
   signerNames.forEach((lines,index)=>{const x=margin+content*(index===0?.25:.75);text('ลงชื่อ ................................................',x,signY,15,false,true);text(lines,x,signY+7,14,false,true);text(index===0?'หัวหน้าวิชาการ':'ผู้อำนวยการสถานศึกษา',x,signY+7+lines.length*5.7,14,false,true)})
   for(let page=1;page<=doc.getNumberOfPages();page++){doc.setPage(page);text(`หน้า ${page} / ${doc.getNumberOfPages()}`,width-margin-18,289,11)}
   return {blob:doc.output('blob'),fileName:`ครูดูแลประจำชั้น-${record.date}-${record.band}.pdf`}

@@ -5,7 +5,8 @@ import { getSession } from '@/lib/session'
 import { fetchReportInit } from '@/app/(shell)/reports/actions'
 
 export async function fetchNameListExportInit() {
-  return fetchReportInit('pp5-class')
+  const [teaching,homeroom]=await Promise.all([fetchReportInit(),fetchReportInit('pp5-class')])
+  return {...teaching,classrooms:[...new Map([...teaching.classrooms,...homeroom.classrooms].map(room=>[room.id,room])).values()]}
 }
 
 export async function fetchNameListStudents(classroomId: string) {

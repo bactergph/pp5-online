@@ -41,8 +41,8 @@ async function test(){try{
  }
  await db.exec(fs.readFileSync('supabase/migrations/111_backup_skip_generated_columns.sql','utf8'))
  await db.exec(fs.readFileSync('supabase/migrations/117_classroom_coverage_documents.sql','utf8'))
- const api=load('lib/classroom-coverage-server.ts'),draft={date:'2026-11-27',band:'primary-lower',absentIds:[id(30)],rows:[{roomId:id(20),teacherId:id(31)}]}
- const saved=await api.saveCoverage(id(10),2,draft,null,0);assert.equal(saved.revision,1)
+ const api=load('lib/classroom-coverage-server.ts'),draft={date:'2026-11-27',band:'primary-lower',absentIds:[id(30)],note:'คาบคอมสอนปกติ',rows:[{roomId:id(20),teacherId:id(31)}]}
+ const saved=await api.saveCoverage(id(10),2,draft,null,0);assert.equal(saved.revision,1);assert.equal(saved.note,draft.note)
  assert.equal((await api.listCoverage(id(10),2)).length,1)
  await assert.rejects(api.saveCoverage(id(10),2,draft,null,0),/มีเอกสาร/)
  await assert.rejects(api.saveCoverage(id(10),2,{...draft,rows:[{roomId:id(21),teacherId:id(31)}]},saved.id,1),/ห้อง/)
@@ -60,6 +60,7 @@ async function test(){try{
  const backup=(await db.query('select * from classroom_coverage_documents')).rows
  await api.deleteCoverage(id(10),2,saved.id,2);assert.equal((await api.listCoverage(id(10),2)).length,0)
  await db.query("select backup_restore_insert_batch($1,$2,'classroom_coverage_documents',$3)",[id(1),id(10),JSON.stringify(backup)])
+ assert.equal((await api.listCoverage(id(10),2))[0].note,draft.note);
  assert.equal((await api.listCoverage(id(10),2))[0].rows[0].teacherName,'นางสาวครูดูแล','Backup restores names and rooms')
  await assert.rejects(db.query("select backup_restore_insert_batch($1,$2,'classroom_coverage_documents',$3)",[id(2),id(11),JSON.stringify(backup)]),/โรงเรียน|ปีการศึกษา/)
  assert.equal((await db.query("select backup_restore_clear_batch($1,$2,'classroom_coverage_documents',250) as removed",[id(2),id(11)])).rows[0].removed,0)

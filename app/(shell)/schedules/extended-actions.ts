@@ -241,7 +241,7 @@ export async function loadSubstituteRosterSlots(date:string,yearId:string,teache
 }
 
 /** All adds/edits/deletions commit together. The timetable is never rewritten. */
-export async function saveSubstituteRoster(dayId:string,expected:SubstituteRosterEntry[],rows:SubstituteRosterEntry[]){return substituteDocuments.saveDocument(dayId,expected,rows)}
+export async function saveSubstituteRoster(dayId:string,expected:SubstituteRosterEntry[],rows:SubstituteRosterEntry[],noteChange?:import('@/lib/document-footer-note').DocumentNoteChange){return substituteDocuments.saveDocument(dayId,expected,rows,noteChange)}
 
 export async function saveSubstituteTeacher(substituteDayId:string,entryId:string|null,payload:{absent_teacher_id:string;period:number;class_subject_id:string|null;classroom_id:string|null;subject_label:string;room_label:string;substitute_teacher_id:string|null;leave_type:string;note:string|null}){return substituteDocuments.changeDocumentTeacher(substituteDayId,entryId,payload)}
 

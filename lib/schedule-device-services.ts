@@ -1,3 +1,4 @@
+import {documentFooterNote} from './document-footer-note'
 import {scheduleRoomEnabled,mergeStoredSchedulePlan} from './schedule-room-state'
 import {prepareCoverage,validateCoverageScope} from './classroom-coverage'
 import {isTimetableClassroom} from './schedules'
@@ -502,7 +503,7 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
     }),
     fetchSubstituteDay:async(date,year,term=1)=>{
       const current=plan(year,term),day=weekday(date)
-      return {day:{id:key(year,term,date),date,day_of_week:day,note:null},day_label:SCHEDULE_DAYS.find(item=>item.value===day)?.label||'',availability_warning:'',period_times:current.periods,teacher_names:substituteDocumentNames(Object.values(current.substitutes||{}).flat().map(externalEntry),Object.fromEntries(current.teachers.map(teacher=>[teacher.id,teacher.name]))),classrooms:current.rooms.map(room=>({id:room.id,label:room.label})),busy:rosterBusy(current,day),entries:(current.substitutes[date]||[]).map(entry=>({...externalEntry(entry),...rosterPeriodClock(current.periods,current.rooms.find(room=>room.id===entry.roomId)?.label||'',entry.period)}))}
+      return {day:{id:key(year,term,date),date,day_of_week:day,note:current.substituteNotes?.[date]||null},day_label:SCHEDULE_DAYS.find(item=>item.value===day)?.label||'',availability_warning:'',period_times:current.periods,teacher_names:substituteDocumentNames(Object.values(current.substitutes||{}).flat().map(externalEntry),Object.fromEntries(current.teachers.map(teacher=>[teacher.id,teacher.name]))),classrooms:current.rooms.map(room=>({id:room.id,label:room.label})),busy:rosterBusy(current,day),entries:(current.substitutes[date]||[]).map(entry=>({...externalEntry(entry),...rosterPeriodClock(current.periods,current.rooms.find(room=>room.id===entry.roomId)?.label||'',entry.period)}))}
     },
     loadSubstituteRosterSlots:async(date,year,teachers,term=1)=>{
       const current=plan(year,term)
@@ -510,7 +511,7 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
       const slots=teachers.flatMap(absent_teacher_id=>teacherSlots(date,year,absent_teacher_id,term).map(slot=>({...slot,absent_teacher_id})))
       return {slots,missing:teachers.filter(id=>!slots.some(slot=>slot.absent_teacher_id===id))}
     },
-    saveSubstituteRoster:(id,expected,rows)=>outcome(async()=>{
+    saveSubstituteRoster:(id,expected,rows,noteChange)=>outcome(async()=>{
       const {year,term,date}=dayKey(id)
       return mutate(year,term,async current=>{
         const saved=current.substitutes[date]||[]
@@ -518,11 +519,13 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
         const normalized=rows.map(row=>({...row,subject_label:row.subject_label?.trim()||null,note:row.note?.trim()||null,room_label:row.room_label||current.rooms.find(room=>room.id===row.classroom_id)?.label||null}))
         const checked=prepareSubstituteDocument(normalized,saved.map(externalEntry),Object.fromEntries(current.teachers.map(teacher=>[teacher.id,teacher.name])))
         const next:FreeSubstituteEntry[]=checked.map(row=>({id:row.id,absentTeacherId:row.absent_teacher_id,period:row.period,subjectId:row.class_subject_id||'',roomId:row.classroom_id||'',subjectLabel:row.subject_label!,roomLabel:row.room_label||'',substituteTeacherId:row.substitute_teacher_id,leaveType:row.leave_type,note:row.note,overrideConflicts:row.override_conflicts,conflictDetails:row.conflict_details,conflictConfirmedAt:row.override_conflicts?new Date().toISOString():null,absentTeacherName:row.absent_teacher_name,substituteTeacherName:row.substitute_teacher_name}))
+        if(noteChange&&(current.substituteNotes?.[date]||null)!==noteChange.expectedNote)throw Error('หมายเหตุถูกแก้ไขแล้ว กรุณาโหลดข้อมูลล่าสุด')
+        const substituteNotes=noteChange?{...current.substituteNotes,[date]:documentFooterNote(noteChange.note)}:current.substituteNotes
         const substitutes={...current.substitutes,[date]:next}
         if(!next.length)delete substitutes[date]
         const bundle=read(),workspace=year===deviceYear(bundle)?bundle:bundle.archives?.[year]
         if(!workspace)throw Error('ไม่พบปีการศึกษา')
-        const nextWorkspace={...workspace,terms:{...workspace.terms,[term]:{...workspace.terms[term as 1|2],substitutes}}}
+        const nextWorkspace={...workspace,terms:{...workspace.terms,[term]:{...workspace.terms[term as 1|2],substitutes,substituteNotes}}}
         const nextBundle=year===deviceYear(bundle)?{...bundle,terms:nextWorkspace.terms}:{...bundle,archives:{...bundle.archives,[year]:nextWorkspace}}
         if(!await write(nextBundle))throw Error('ยังไม่ได้บันทึกลงเครื่อง กรุณาดาวน์โหลดสำเนาก่อนปิดหน้านี้')
         return {ok:true}

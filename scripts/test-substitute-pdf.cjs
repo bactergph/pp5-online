@@ -28,6 +28,8 @@ async function test(){
   const entries=n=>Array.from({length:n},(_,i)=>({absent_teacher_id:'absent',period:i+1,room_label:`ป.${i%6+1}/1`,subject_label:`รายวิชาทดสอบ ${i+1}`,substitute_teacher_id:'cover',leave_type:'ไปราชการ',note:null}))
   const cases=[
     ['six-with-logo',{...base,entries:entries(6)},1],
+    ['footer-long',{...base,note:'คำชี้แจงเพิ่มเติม '.repeat(90)+'จบหมายเหตุท้ายเอกสาร',entries:entries(6)},null],
+    ['footer-note',{...base,note:'คาบคอมสอนปกติ\nคาบว่ายน้ำสอนปกติ',entries:entries(6)},1],
     ['eight-with-logo',{...base,entries:entries(8)},1],
     ['six-without-logo',{...base,logoUrl:null,entries:entries(6)},1],
     ['two-teachers',{...base,entries:[...entries(6),...entries(6).map(row=>({...row,absent_teacher_id:'second'}))]},1],
@@ -40,12 +42,14 @@ async function test(){
     const {doc,events,result}=await buildPdf(input),pages=doc.getNumberOfPages()
     if(expected)assert.equal(pages,expected,`${name}: table and signatures fit together`)
     else if(name==='many-periods'||name==='long-notes')assert.ok(pages>1,`${name}: genuinely long content continues without shrinking text`)
+    if(name==='footer-long')assert.ok(events.some(e=>e.text.includes('จบหมายเหตุท้ายเอกสาร')));
+    if(name==='footer-note'){assert.ok(events.some(e=>e.text.includes('คาบคอมสอนปกติ')));assert.ok(events.some(e=>e.text.includes('คาบว่ายน้ำสอนปกติ')))}
     const owner=events.filter(event=>event.text.startsWith('ลงชื่อครูเจ้าของคาบ'))
     assert.equal(owner.length,0,'No absent teacher signature'); assert.equal(events.filter(event=>event.text==='หัวหน้าวิชาการ').length,1,'One closing signature block for the complete document')
     assert.equal(events.filter(event=>/^รายวิชาทดสอบ \d+$/.test(event.text)).length,input.entries.length,'Every row survives pagination')
     assert.equal(events.some(event=>/สรุปภาระงาน|เทอมนี้|รวมวันนี้|สอนแทน 1 ครั้ง =/.test(event.text)),false,'Workload summary and explanation are not printed')
     for(const signature of events.filter(event=>event.text==='หัวหน้าวิชาการ')){
-      assert.ok(events.some(event=>event.page===signature.page&&(/รายวิชาทดสอบ/.test(event.text)||/รายละเอียดการสอนเพิ่มเติม|END LONG NOTE/.test(event.text))),'No orphan signature-only page')
+      assert.ok(events.some(event=>event.page===signature.page&&(/รายวิชาทดสอบ/.test(event.text)||/รายละเอียดการสอนเพิ่มเติม|END LONG NOTE|หมายเหตุ|คำชี้แจง/.test(event.text))),'No orphan signature-only page')
       assert.ok(events.some(event=>event.page===signature.page&&event.text==='หัวหน้าวิชาการ'))
       assert.ok(events.some(event=>event.page===signature.page&&event.text==='ผู้อำนวยการสถานศึกษา'))
     }

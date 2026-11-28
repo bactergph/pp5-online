@@ -31,7 +31,7 @@ export async function saveCoverage(year:string,term:number,draft:CoverageDraft,i
   const [users,rooms]=await Promise.all([db.from('users').select('id,prefix,full_name').eq('school_id',school),db.from('classrooms').select('id,level,room').eq('school_id',school).eq('academic_year_id',year).eq('schedule_enabled',true)])
   fail(users.error);fail(rooms.error)
   const prepared=prepareCoverage(draft,(users.data||[]).map(t=>({id:t.id,name:`${t.prefix||''}${t.full_name}`})),(rooms.data||[]).map(r=>({id:r.id,label:`${r.level}/${r.room}`})),old?.data?toDocument(old.data):undefined)
-  const values={date:prepared.date,band:prepared.band,payload:{absent:prepared.absent,rows:prepared.rows},revision:revision+1}
+  const values={date:prepared.date,band:prepared.band,payload:{absent:prepared.absent,rows:prepared.rows,note:prepared.note},revision:revision+1}
   const result=id?await db.from('classroom_coverage_documents').update(values).eq('id',id).eq('school_id',school).eq('academic_year_id',year).eq('semester',term).eq('revision',revision).select('*').maybeSingle():await db.from('classroom_coverage_documents').insert({...values,school_id:school,academic_year_id:year,semester:term}).select('*').single()
   if(result.error?.code==='23505')throw Error('มีเอกสารของช่วงชั้นนี้ในวันนี้แล้ว กรุณาแก้ไขรายการเดิม')
   fail(result.error);if(!result.data)throw Error('เอกสารถูกแก้ไขแล้ว กรุณาโหลดรายการล่าสุด')

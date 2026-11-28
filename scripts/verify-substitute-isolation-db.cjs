@@ -24,6 +24,13 @@ module.exports=async(db,id)=>{
  const paperPeriod=[{...entries[0],period:7,substitute_teacher_id:id(31)}];await save(await snapshot(entries),paperPeriod);
  await db.query('select set_schedule_teacher_block($1,$2,2,$3,5,7,true)',[school,year,id(31)]);await db.query('select set_schedule_teacher_block($1,$2,2,$3,5,7,false)',[school,year,id(31)]);
  assert.deepEqual((await db.query('select to_jsonb(s) r from class_schedule_slots s order by id')).rows,original,'Documents never mutate the normal timetable');
+ await db.exec(fs.readFileSync('supabase/migrations/118_substitute_document_footer_note.sql','utf8'));
+ entries=await read();const noteBefore=(await db.query('select note from substitute_documents where id=$1',[doc])).rows[0].note;
+ const saveNote=(expectedNote,note,schoolId=school)=>db.query('select save_substitute_document_with_note($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7)',[schoolId,doc,actor,JSON.stringify(entries),JSON.stringify(entries),expectedNote,note]);
+ await saveNote(noteBefore,'คาบคอมสอนปกติ\nคาบว่ายน้ำสอนปกติ');
+ assert.equal((await db.query('select note from substitute_documents where id=$1',[doc])).rows[0].note,'คาบคอมสอนปกติ\nคาบว่ายน้ำสอนปกติ');
+ await assert.rejects(saveNote(noteBefore,'ทับหมายเหตุเก่า'),/แก้ไขแล้ว/);await assert.rejects(saveNote(null,'ข้ามโรงเรียน',id(2)),/โรงเรียน/);
+ assert.equal(await hash(),before,'Footer note must not invalidate timetable drafts');
  entries=await read();await db.query('select delete_substitute_document_entries($1,$2,$3,$4::jsonb,$5::uuid[])',[school,doc,actor,JSON.stringify(await snapshot(entries)),[rowId]]);assert.equal((await read()).length,0);assert.equal(await hash(),before,'Deleting documents does not change the normal schedule fingerprint');
  assert.equal((await db.query("select has_function_privilege('authenticated','save_substitute_document(uuid,uuid,uuid,jsonb,jsonb)','execute') allowed")).rows[0].allowed,false);
  console.log('PASS: 098 repeatable; complete legacy history migration with IDs/names/audit, standalone busy assignments, stale/school/actor guards, deletion, no timetable/lock/draft side effects and service-only access');

@@ -1,3 +1,4 @@
+import {appendDocumentNote} from './jspdf-document-note'
 import {levelPeriodTimes,hasPeriodProfiles} from '@/lib/schedule-period-profiles'
 import {scheduleSchoolName} from '@/lib/schedule-school-name'
 import {jsPDF} from 'jspdf'
@@ -7,7 +8,7 @@ import {periodTimeLabel,type PeriodTimeRow} from '@/lib/schedule-helpers'
 
 export type SubstitutePdfInput={
   schoolName:string;logoUrl?:string|null;date:string;year:number;term:string
-  academicHead:string;director:string;times:PeriodTimeRow[]
+  note?:string|null;academicHead:string;director:string;times:PeriodTimeRow[]
   teachers:{id:string;prefix:string;full_name:string}[];teacherNames?:Record<string,string>
   entries:{absent_teacher_id:string;period:number;room_label:string|null;subject_label:string|null;substitute_teacher_id:string|null;leave_type:string;note:string|null}[]
 }
@@ -88,6 +89,7 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
         text(line,margin,notesY,14);contentY=notesY+2;notesY+=6
       }
     }
+    contentY=appendDocumentNote(doc,input.note,{y:contentY,top:tableTop,bottom:bodyBottom,left:margin,width:content,header:drawHeader})
     let blockTop=contentY+signatureGap
     if(blockTop+blockHeight>bottomLimit+0.01){doc.addPage();drawHeader();blockTop=tableTop+6}
     const signatureY=blockTop

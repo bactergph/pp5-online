@@ -331,7 +331,7 @@ const REPORT_OVERSIGHT: NavItem = {
   ],
 }
 const SGS_EXPORT: NavItem = { href: '/export/sgs', label: 'ส่งคะแนนเข้า SGS', icon: ic(I.export) }
-const EXPORT_SGS: NavItem = { href: '/export', label: 'Export เอกสาร', icon: ic(I.export), children: [SGS_EXPORT] }
+const EXPORT_SGS: NavItem = { href: '/export', label: 'Export เอกสาร', icon: ic(I.export), children: [SGS_EXPORT,{href:'/export/name-list',label:'รายชื่อนักเรียน / ตารางคะแนนเปล่า',icon:ic(I.users)}] }
 const EXPORT_FULL: NavItem = {
   href: '/export', label: 'Export เอกสาร', icon: ic(I.export),
   children: [

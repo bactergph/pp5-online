@@ -60,6 +60,10 @@ export async function buildStudentNameListPdfBlob(input: NameListPdfInput) {
   const scoreWidth=(width-24-12-24-previousNameWidth)/count*1.3
   const numberWidth=12,codeWidth=scores?22:24
   const nameWidth=content-numberWidth-codeWidth-(scores?scoreWidth*count:0)
+  // Fit a normal class of up to 50 pupils on one sheet without narrowing tick cells.
+  const rowHeight=Math.min(8,(height-18-tableY-9)/Math.min(input.students.length,input.orientation==='landscape'?30:50))
+  const bodyFont=Math.min(12,(rowHeight-.5)*72/25.4/1.15)
+  doc.setLineHeightFactor(1.15)
   autoTable(doc,{
     startY:tableY,margin:{left:margin,right:margin,top:tableY,bottom:16},theme:'grid',showHead:'everyPage',rowPageBreak:'avoid',
     head:[['เลขที่','รหัสนักเรียน','ชื่อ–นามสกุล',...(scores?Array(count).fill(''):[])]],
@@ -67,10 +71,15 @@ export async function buildStudentNameListPdfBlob(input: NameListPdfInput) {
       String(student.student_number||''),student.student_code||'',
       [(student.prefix||'')+student.first_name,student.last_name].filter(Boolean).join(' '),...(scores?Array(count).fill(''):[]),
     ]),
-    styles:{font:'THSarabunNew',fontSize:16,textColor:0,lineColor:90,lineWidth:.18,fillColor:255,cellPadding:{top:1.2,bottom:1.2,left:1.5,right:1.5},minCellHeight:9.5,valign:'middle',overflow:'linebreak'},
-    headStyles:{fontStyle:'bold',fillColor:248,textColor:0,halign:'center',minCellHeight:12},
+    styles:{font:'THSarabunNew',fontSize:bodyFont,textColor:0,lineColor:90,lineWidth:.18,fillColor:255,cellPadding:{top:.2,bottom:.2,left:1.1,right:1.1},minCellHeight:rowHeight,valign:'middle',overflow:'linebreak'},
+    headStyles:{fontStyle:'bold',fontSize:12,fillColor:248,textColor:0,halign:'center',minCellHeight:9},
     columnStyles:{0:{cellWidth:numberWidth,halign:'center'},1:{cellWidth:codeWidth,halign:'center'},2:{cellWidth:nameWidth},...Object.fromEntries(Array.from({length:scores?count:0},(_,i)=>[i+3,{cellWidth:scoreWidth,halign:'center'}]))},
     didDrawPage:header,
+    didParseCell:data=>{if(data.section==='body'&&data.column.index===2){
+      doc.setFont('THSarabunNew','normal');doc.setFontSize(bodyFont)
+      const textWidth=doc.getTextWidth(data.cell.text.join(' '))
+      data.cell.styles.fontSize=Math.max(8,Math.min(bodyFont,bodyFont*(nameWidth-2.2)/Math.max(textWidth,1)))
+    }},
   })
   for(let page=1;page<=doc.getNumberOfPages();page++){doc.setPage(page);text('จำนวนนักเรียน '+input.students.length+' คน',margin,height-9,12);text('หน้า '+page+' / '+doc.getNumberOfPages(),width-margin-10,height-9,12,false,true)}
   const fileName = nameListFileName(input.classroomLabel,input.yearBe).replace('.pdf',scores?'_ตารางคะแนน.pdf':'.pdf')

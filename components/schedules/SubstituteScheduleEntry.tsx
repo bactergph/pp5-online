@@ -39,6 +39,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
   const [loading,setLoading]=useState(true),[working,setWorking]=useState(''),[loadingDay,setLoadingDay]=useState(false),[loadedKey,setLoadedKey]=useState('')
   const [dayId,setDayId]=useState(''),[dayLabel,setDayLabel]=useState(''),[busy,setBusy]=useState<SubstituteBusy[]>([]),[rooms,setRooms]=useState<{id:string;label:string}[]>([])
   const [dayNames,setDayNames]=useState<Record<string,string>>({}),[entries,setEntries]=useState<Entry[]>([]),[original,setOriginal]=useState<Entry[]>([]),[dirty,setDirty]=useState(false)
+  const [footerNote,setFooterNote]=useState(''),[originalFooterNote,setOriginalFooterNote]=useState<string|null>(null)
   const [availabilityWarning,setAvailabilityWarning]=useState('')
   const [download,setDownload]=useState<{url:string;fileName:string}|null>(null)
   const [notice,setNotice]=useState<{title:string;message:string}|null>(null)
@@ -66,7 +67,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
   const loadDay=useCallback(async()=>{
     const ticket=++request.current;setLoadingDay(true)
     try{const data=await fetchSubstituteDay(date,year,Number(term));if(ticket!==request.current)return false
-      setDayId(data.day?.id||'');setDayLabel(data.day_label||'');setBusy(data.busy);setRooms([...data.classrooms,...data.entries.filter(row=>row.classroom_id&&!data.classrooms.some(room=>room.id===row.classroom_id)).map(row=>({id:row.classroom_id!,label:row.room_label||'ห้องในเอกสาร'}))].filter((room,index,all)=>all.findIndex(item=>item.id===room.id)===index));setDayNames(data.teacher_names)
+      setDayId(data.day?.id||'');setFooterNote(data.day?.note||'');setOriginalFooterNote(data.day?.note||null);setDayLabel(data.day_label||'');setBusy(data.busy);setRooms([...data.classrooms,...data.entries.filter(row=>row.classroom_id&&!data.classrooms.some(room=>room.id===row.classroom_id)).map(row=>({id:row.classroom_id!,label:row.room_label||'ห้องในเอกสาร'}))].filter((room,index,all)=>all.findIndex(item=>item.id===room.id)===index));setDayNames(data.teacher_names)
       setAvailabilityWarning(data.availability_warning||'');setEntries(data.entries as Entry[]);setOriginal(data.entries as Entry[]);setDirty(false);setLoadedKey(`${year}:${term}:${date}`);setHistoryRevision(value=>value+1);return true
     }catch(error){if(ticket===request.current){setLoadedKey('');setAlert({type:'error',title:'โหลดตารางสอนแทนไม่สำเร็จ',message:error instanceof Error?error.message:'กรุณาลองใหม่'})}return false}
     finally{if(ticket===request.current)setLoadingDay(false)}
@@ -82,7 +83,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
   const visibleTeachers=teachers.filter(teacher=>names[teacher.id]?.toLocaleLowerCase().includes(teacherSearch.trim().toLocaleLowerCase()))
   const absentIds=[...new Set(entries.map(row=>row.absent_teacher_id))].sort((a,b)=>(names[a]||'').localeCompare(names[b]||'','th'))
   function beginEdit(){if(blocked)return;setNotice(null);setGroupFilter('');setSelected([]);setPickerOpen(!original.length);focusEdit.current=true;setEditing(true)}
-  function cancelEdit(){if(blocked)return;setEntries(original);setDirty(false);setGroupFilter('');focusHistory.current=true;setEditing(false);setNotice(null)}
+  function cancelEdit(){if(blocked)return;setEntries(original);setFooterNote(originalFooterNote||'');setDirty(false);setGroupFilter('');focusHistory.current=true;setEditing(false);setNotice(null)}
   function change(id:string,patch:Partial<Entry>){setEntries(current=>current.map(row=>row.id===id?{...row,...patch,override_conflicts:false,conflict_details:[]}:row));setDirty(true)}
   async function importRows(){
     if(blocked||operation.current||!selected.length)return
@@ -112,7 +113,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
   async function persist(rows:Entry[]){
     if(blocked||operation.current)return
     operation.current=true;setWorking('กำลังบันทึกตารางสอนแทนทั้งหมด…')
-    try{const result=await saveSubstituteRoster(dayId,original,rows);if(result.error)throw Error(result.error)
+    try{const result=await saveSubstituteRoster(dayId,original,rows,{expectedNote:originalFooterNote,note:footerNote});if(result.error)throw Error(result.error)
       setEntries(rows);setOriginal(rows);setDirty(false)
       focusHistory.current=true;setEditing(false);setHistoryRevision(value=>value+1);if(await loadDay())setNotice({title:'บันทึกรายการสอนแทนแล้ว',message:`ครูที่ลา ${new Set(rows.map(row=>row.absent_teacher_id)).size} คน · ${rows.length} คาบ · ดาวน์โหลด PDF แก้ไข หรือลบได้จากรายการด้านล่าง`})
     }catch(error){setAlert({type:'error',title:'บันทึกไม่สำเร็จ',message:error instanceof Error?error.message:'กรุณาลองใหม่'})}
@@ -150,7 +151,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
         schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,date:pdfDate,
         year:years.find(row=>row.id===year)?.year_be||0,term,academicHead:context.academicHead,
         director:directorDisplayName(context.school,''),times:day.period_times??[],teachers,
-        teacherNames:substituteDocumentNames(rows,{...names,...historyNames,...day.teacher_names}),entries:rows,
+        note:day.day?.note,teacherNames:substituteDocumentNames(rows,{...names,...historyNames,...day.teacher_names}),entries:rows,
       })
       const url=URL.createObjectURL(result.blob),link=document.createElement('a')
       setDownload({url,fileName:result.fileName})
@@ -207,6 +208,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
           {entries.length>0&&<button type="button" className="sub-roster-danger sub-desk-delete-day" disabled={blocked} onClick={()=>setDeletion({ids:entries.map(row=>row.id),label:'ทุกรายการในวันนี้'})}><FiTrash2 aria-hidden="true"/>ลบทั้งหมดของวันนี้</button>}
         </div>
       </div>
+      <label className="sub-document-footer-note">หมายเหตุท้ายเอกสาร (ใช้ร่วมกันทั้งวัน)<textarea aria-label="หมายเหตุท้ายเอกสาร" value={footerNote} rows={3} maxLength={2000} disabled={blocked} onChange={e=>{setFooterNote(e.target.value);setDirty(true)}} placeholder="เช่น คาบคอมพิวเตอร์และคาบว่ายน้ำสอนตามปกติ" style={{width:'100%'}}/></label>
       <footer className="sub-roster-footer"><div><strong>{dirty?'ร่างนี้ยังไม่บันทึก':original.length?'ข้อมูลที่บันทึกแล้ว':'ยังไม่มีคาบในร่าง'}</strong><small>{date?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',timeZone:'Asia/Bangkok'}).format(new Date(date+'T12:00:00+07:00'))+' · ':''}{entries.length} คาบ · {entries.length?(unassigned.length?`รอครู ${unassigned.length} คาบ`:'กำหนดครูครบแล้ว'):dirty&&original.length?'รอยืนยันลบรายการทั้งหมด':'ยังไม่เพิ่มรายการ'}{conflicts.length?` · มีข้อสังเกต ${conflicts.length} คาบ`:''}</small></div><div className="sub-roster-actions"><button type="button" className="sub-editor-cancel" disabled={blocked} onClick={cancelEdit}>{dirty?'ยกเลิกการแก้ไข':'ปิด'}</button><button type="button" className="sub-editor-pdf" disabled={blocked||dirty||!original.length} onClick={()=>void pdf()}><FiDownload aria-hidden="true"/>PDF ทั้งวัน</button><button type="button" className="sub-roster-primary" disabled={blocked||(!entries.length&&!original.length)} onClick={prepareSave}><FiSave aria-hidden="true"/>{working.startsWith('กำลังบันทึก')?'กำลังบันทึก…':'บันทึกทั้งหมด'}</button></div></footer>
     </section>}
     {download&&<div className="sub-desk-download" role="status"><FiDownload aria-hidden="true"/><div><strong>PDF พร้อมดาวน์โหลด</strong><p>{download.fileName}</p></div><a href={download.url} download={download.fileName}>ดาวน์โหลดอีกครั้ง</a></div>}
