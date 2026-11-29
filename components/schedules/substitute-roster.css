@@ -366,3 +366,13 @@
  .sub-roster textarea[aria-label="หมายเหตุท้ายเอกสาร"] {display:block;box-sizing:border-box;border:1px solid var(--sub-line);border-radius:10px;padding:12px;font:inherit;line-height:1.6;color:var(--sub-ink);background:#fff;resize:vertical;min-height:100px}
  .sub-roster textarea[aria-label="หมายเหตุท้ายเอกสาร"]:focus-visible {outline:2px solid var(--sub-blue);outline-offset:2px}
 }
+
+@media screen {
+ .sub-roster .sub-record-pagination {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:18px;font-size:13px;color:var(--sub-muted)}
+ .sub-roster .sub-record-pagination nav {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+ .sub-roster .sub-record-pagination nav>span {display:inline-flex;align-items:center;gap:6px}
+ .sub-roster.sub-desk .sub-record-pagination button[aria-current="page"] {background:var(--sub-blue);color:#fff;border-color:var(--sub-blue)}
+ .sub-roster .sub-page-gap {padding:0 4px}
+ .sub-roster .coverage-history-sort {display:flex;align-items:center;gap:10px;margin:12px 0;font-size:14px}
+ @media(max-width:600px){.sub-roster .sub-record-pagination{display:grid}.sub-roster .sub-record-pagination nav{gap:4px}.sub-roster .sub-record-pagination button{padding:8px 10px}}
+}

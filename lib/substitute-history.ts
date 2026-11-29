@@ -10,9 +10,9 @@ export function validateSubstituteHistoryScope(year: string, term: number, befor
   if (before && (!/^\d{4}-\d{2}-\d{2}$/.test(before) || Number.isNaN(Date.parse(before)) || new Date(before).toISOString().slice(0, 10) !== before)) throw Error('วันที่สำหรับดูรายการย้อนหลังไม่ถูกต้อง')
 }
 
-export function pageSubstituteHistory(days: SubstituteHistoryDay[], before?: string) {
+export function pageSubstituteHistory(days: SubstituteHistoryDay[], before?: string, all = false) {
   const eligible = days.filter(day => day.entries.length && (!before || day.date < before)).sort((a, b) => b.date.localeCompare(a.date))
-  const page = eligible.slice(0, SUBSTITUTE_HISTORY_PAGE_DAYS)
+  const page = all ? eligible : eligible.slice(0, SUBSTITUTE_HISTORY_PAGE_DAYS)
   return { days: page, nextBefore: eligible.length > page.length ? page[page.length - 1].date : null }
 }
 

@@ -1,5 +1,6 @@
 import {documentFooterNote,type DocumentNoteChange} from './document-footer-note'
 import {teacherActivityRosterBusy} from './schedule-teacher-activities'
+import {fetchAllRows} from './supabase-paginate'
 import 'server-only'
 import {rosterPeriodClock} from './schedule-period-profiles'
 import {randomUUID} from 'node:crypto'
@@ -16,9 +17,13 @@ type Document={id:string;school_id:string;academic_year_id:string;semester:numbe
 async function actor(){const session=await getSession();if(!session?.schoolId||session.mustChangePassword||!SCHEDULE_EDIT_ROLES.includes(session.role as typeof SCHEDULE_EDIT_ROLES[number]))throw Error('ไม่มีสิทธิ์จัดการเอกสารสอนแทน');return {...session,schoolId:session.schoolId}}
 function fail(error:{message:string}|null){if(error)throw Error(error.message)}
 async function documentFor(id:string){const session=await actor(),db=createServerClient(),result=await db.from('substitute_documents').select('*').eq('id',id).eq('school_id',session.schoolId).maybeSingle();fail(result.error);if(!result.data)throw Error('ไม่พบเอกสารสอนแทนของโรงเรียนนี้');return {session,db,document:result.data as unknown as Document}}
-export async function documentHistory(year:string,term=1,before?:string){
+export async function documentHistory(year:string,term=1,before?:string,all=false){
   const session=await actor(),db=createServerClient();validateSubstituteHistoryScope(year,term,before)
   const owner=await db.from('academic_years').select('id').eq('id',year).eq('school_id',session.schoolId).maybeSingle();fail(owner.error);if(!owner.data)throw Error('ไม่พบปีการศึกษาของโรงเรียนนี้')
+  if(all){
+    const days=await fetchAllRows<SubstituteHistoryDay>((from,to)=>db.from('substitute_documents').select('id,date,entries').eq('school_id',session.schoolId).eq('academic_year_id',year).eq('semester',term).neq('entries','[]').order('date',{ascending:false}).range(from,to),100)
+    return {...pageSubstituteHistory(days,undefined,true),teacher_names:substituteDocumentNames(days.flatMap(day=>day.entries))}
+  }
   let query=db.from('substitute_documents').select('id,date,entries').eq('school_id',session.schoolId).eq('academic_year_id',year).eq('semester',term).neq('entries','[]').order('date',{ascending:false}).limit(SUBSTITUTE_HISTORY_PAGE_DAYS+1)
   if(before)query=query.lt('date',before)
   const result=await query;fail(result.error)

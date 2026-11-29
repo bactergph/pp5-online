@@ -1,5 +1,7 @@
 'use client'
 
+import {savedRecordPage} from '@/lib/saved-record-page'
+import SavedRecordPagination from './SavedRecordPagination'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {FiArrowLeft,FiPlus,FiDownload,FiEdit2,FiTrash2,FiUsers,FiSave,FiChevronDown,FiX} from 'react-icons/fi'
 import {useScheduleGuard,useScheduleOperations,useScheduleServices} from './ScheduleServices'
@@ -21,6 +23,7 @@ export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='�
   const [year,setYear]=useState(''),[term,setTerm]=useState(1),[rooms,setRooms]=useState<{id:string;label:string}[]>([])
   const [documents,setDocuments]=useState<CoverageDocument[]>([]),[draft,setDraft]=useState<CoverageDraft>(()=>({...blank(),date:initialScope?.date||today()})),[original,setOriginal]=useState<CoverageDocument|null>(null)
   const [editing,setEditing]=useState(false),[dirty,setDirty]=useState(false),[working,setWorking]=useState(''),[loading,setLoading]=useState(true)
+  const [historyPage,setHistoryPage]=useState(1),[historySort,setHistorySort]=useState('newest')
   const [error,setError]=useState(''),[message,setMessage]=useState(''),[search,setSearch]=useState('')
   const [busy,setBusy]=useState<SubstituteBusy[]>([]),[availabilityNote,setAvailabilityNote]=useState(''),[availabilityKey,setAvailabilityKey]=useState('')
   const [download,setDownload]=useState<{url:string;fileName:string}|null>(null)
@@ -35,7 +38,7 @@ export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='�
     const ticket=++scopeRequest.current;setLoading(true);setError('')
     try{const [history,roomData]=await Promise.all([ops.fetchClassroomCoverage(year,term),ops.fetchScheduleClassrooms(year)])
       if(ticket!==scopeRequest.current)return
-      setDocuments(history);setRooms(roomData.map(r=>({id:r.id,label:r.label})))
+      setDocuments(history);setHistoryPage(1);setRooms(roomData.map(r=>({id:r.id,label:r.label})))
     }catch(e){if(ticket===scopeRequest.current)setError(e instanceof Error?e.message:'โหลดข้อมูลไม่สำเร็จ')}
     finally{if(ticket===scopeRequest.current)setLoading(false)}
   },[ops,year,term])
@@ -93,6 +96,7 @@ export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='�
       const a=document.createElement('a');a.href=url;a.download=result.fileName;document.body.appendChild(a);try{a.click()}finally{a.remove()}
     }catch(e){setError(e instanceof Error?e.message:'สร้าง PDF ไม่สำเร็จ')}finally{operation.current=false;setWorking('')}
   }
+  const historyPagination=savedRecordPage([...documents].sort((a,b)=>(historySort==='oldest'?a.date.localeCompare(b.date):b.date.localeCompare(a.date))||a.band.localeCompare(b.band)||a.id.localeCompare(b.id)),historyPage)
   return <div className="sub-roster sub-desk schedule-workspace coverage-desk">
     <header className="sub-roster-head"><div><button type="button" disabled={disabled} onClick={leave}><FiArrowLeft/>{backLabel}</button><h1>จัดครูดูแลประจำชั้นทั้งวัน</h1><p>สำหรับวันที่ครูไม่พอ · เลือกครูที่ไม่อยู่ เลือกช่วงชั้น แล้วกำหนดครูดูแลแต่ละห้อง</p></div><span className="sub-roster-storage">{local?'ข้อมูลในเครื่องนี้':'ข้อมูลของโรงเรียน'}</span></header>
     <div className="sub-roster-filters"><label>ปีการศึกษา<select value={year} disabled={disabled||dirty} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y.id} value={y.id}>{y.year_be}</option>)}</select></label><label>ภาคเรียน<select value={term} disabled={disabled||dirty} onChange={e=>setTerm(Number(e.target.value))}><option value={1}>เทอม 1</option><option value={2}>เทอม 2</option></select></label><button type="button" className="sub-roster-primary" disabled={disabled||dirty||!year||!rooms.length} onClick={()=>begin()}><FiPlus/>จัดครูดูแลประจำชั้น</button></div>
@@ -127,9 +131,11 @@ export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='�
       <label>หมายเหตุท้ายเอกสาร<textarea aria-label="หมายเหตุท้ายเอกสาร" rows={3} maxLength={2000} disabled={disabled} value={draft.note||''} onChange={e=>change({note:e.target.value})} placeholder="เช่น คาบคอมพิวเตอร์และคาบว่ายน้ำสอนตามปกติ" style={{width:'100%'}}/></label>
       <footer className="coverage-actions"><button type="button" disabled={disabled} onClick={()=>{if(!dirty||window.confirm('ยกเลิกการแก้ไขที่ยังไม่บันทึก?')){setEditing(false);setDirty(false)}}}>ยกเลิก</button><button type="button" className="sub-roster-primary" disabled={disabled||!draft.date||!draft.rows.length||availabilityKey!==dayKey} onClick={()=>void save()}><FiSave/>บันทึกการจัดครู</button></footer>
     </section>}
-    <section className="sub-roster-saved"><div className="sub-roster-section-head"><h2>รายการดูแลประจำชั้นที่บันทึกแล้ว</h2><button type="button" disabled={disabled||dirty} onClick={()=>void reload()}>โหลดรายการล่าสุด</button></div>
+    <section id="coverage-saved-history" className="sub-roster-saved"><div className="sub-roster-section-head"><h2>รายการดูแลประจำชั้นที่บันทึกแล้ว</h2><button type="button" disabled={disabled||dirty} onClick={()=>void reload()}>โหลดรายการล่าสุด</button></div>
       {!loading&&!documents.length&&<div className="sub-roster-empty"><FiUsers/><p>ยังไม่มีรายการในภาคเรียนนี้</p></div>}
-      <div className="coverage-history">{[...documents].sort((a,b)=>b.date.localeCompare(a.date)||a.band.localeCompare(b.band)).map(record=><article key={record.id}><div><strong>{dateLabel(record.date)} · {COVERAGE_BANDS.find(b=>b.id===record.band)?.label}</strong><p>ครูไม่อยู่ {record.absent.length} คน · ดูแล {record.rows.length} ห้อง</p><details><summary>ดูรายชื่อและห้อง</summary><p>ครูที่ไม่อยู่: {record.absent.map(t=>t.name).join(', ')}</p><ul>{record.rows.map(r=><li key={r.roomId}>{r.roomLabel} — {r.teacherName}</li>)}</ul></details></div><div className="sub-history-actions"><button type="button" disabled={disabled} onClick={()=>void pdf(record)}><FiDownload/>PDF</button><button type="button" disabled={disabled||dirty} onClick={()=>begin(record)}><FiEdit2/>แก้ไข</button><button type="button" className="sub-roster-danger" disabled={disabled||dirty} onClick={()=>void remove(record)}><FiTrash2/>ลบ</button></div></article>)}</div>
+      <label className="coverage-history-sort">เรียงตาม<select aria-label="เรียงรายการดูแลประจำชั้น" value={historySort} onChange={e=>{setHistorySort(e.target.value);setHistoryPage(1)}}><option value="newest">วันที่ใหม่สุดก่อน</option><option value="oldest">วันที่เก่าสุดก่อน</option></select></label>
+      <div className="coverage-history">{historyPagination.items.map(record=><article key={record.id}><div><strong>{dateLabel(record.date)} · {COVERAGE_BANDS.find(b=>b.id===record.band)?.label}</strong><p>ครูไม่อยู่ {record.absent.length} คน · ดูแล {record.rows.length} ห้อง</p><details><summary>ดูรายชื่อและห้อง</summary><p>ครูที่ไม่อยู่: {record.absent.map(t=>t.name).join(', ')}</p><ul>{record.rows.map(r=><li key={r.roomId}>{r.roomLabel} — {r.teacherName}</li>)}</ul></details></div><div className="sub-history-actions"><button type="button" disabled={disabled} onClick={()=>void pdf(record)}><FiDownload/>PDF</button><button type="button" disabled={disabled||dirty} onClick={()=>begin(record)}><FiEdit2/>แก้ไข</button><button type="button" className="sub-roster-danger" disabled={disabled||dirty} onClick={()=>void remove(record)}><FiTrash2/>ลบ</button></div></article>)}</div>
+      {!!historyPagination.total&&<SavedRecordPagination {...historyPagination} onPage={value=>{setHistoryPage(value);document.getElementById('coverage-saved-history')?.scrollIntoView({block:'start',behavior:'instant'})}} disabled={loading}/>}
     </section>
   </div>
 }

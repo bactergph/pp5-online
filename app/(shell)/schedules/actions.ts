@@ -499,9 +499,9 @@ export async function fetchSubstitutePdfContext() {
   return mod.fetchSubstitutePdfContext()
 }
 
-export async function fetchSubstituteHistory(year:string,term=1,before?:string) {
+export async function fetchSubstituteHistory(year:string,term=1,before?:string,all=false) {
   const mod=await import('./extended-actions')
-  return mod.fetchSubstituteHistory(year,term,before)
+  return mod.fetchSubstituteHistory(year,term,before,all)
 }
 
 export async function fetchSubstituteStats(year:string,term=1,excludingDate?:string) {

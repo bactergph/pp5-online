@@ -209,7 +209,7 @@ export async function fetchScheduleExportContext() {
   return { school: school ? { ...school, director_position: 'ผู้อำนวยการสถานศึกษา' } : null, periodTimes: periodTimes.times }
 }
 
-export async function fetchSubstituteHistory(yearId:string,semester=1,before?:string):Promise<SubstituteHistoryPage>{return substituteDocuments.documentHistory(yearId,semester,before)}
+export async function fetchSubstituteHistory(yearId:string,semester=1,before?:string,all=false):Promise<SubstituteHistoryPage>{return substituteDocuments.documentHistory(yearId,semester,before,all)}
 
 export async function fetchSubstituteStats(yearId:string,semester=1,excludingDate?:string){return substituteDocuments.documentSubstituteStats(yearId,semester,excludingDate)}
 

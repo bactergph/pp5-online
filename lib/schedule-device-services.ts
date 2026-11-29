@@ -480,10 +480,10 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
       const days=Object.entries(current.substitutes||{}).filter(([date])=>date!==excludingDate).map(([,rows])=>({entries:rows.map(externalEntry)}))
       return summarizeSubstituteTeachers(days).map(row=>({...row,name:current.teachers.find(teacher=>teacher.id===row.teacherId)?.name||''}))
     },
-    fetchSubstituteHistory:async(year,term=1,before)=>{
+    fetchSubstituteHistory:async(year,term=1,before,all=false)=>{
       validateSubstituteHistoryScope(year,term,before)
       const current=plan(year,term)
-      return {...pageSubstituteHistory(Object.entries(current.substitutes).map(([date,rows])=>({id:key(year,term,date),date,entries:rows.map(externalEntry)})),before),teacher_names:substituteDocumentNames(Object.values(current.substitutes||{}).flat().map(externalEntry),Object.fromEntries(current.teachers.map(teacher=>[teacher.id,teacher.name])))}
+      return {...pageSubstituteHistory(Object.entries(current.substitutes).map(([date,rows])=>({id:key(year,term,date),date,entries:rows.map(externalEntry)})),before,all),teacher_names:substituteDocumentNames(Object.values(current.substitutes||{}).flat().map(externalEntry),Object.fromEntries(current.teachers.map(teacher=>[teacher.id,teacher.name])))}
     },
     deleteSubstituteRosterEntries:(id,expected,ids)=>outcome(async()=>{
       const {year,term,date}=dayKey(id)
