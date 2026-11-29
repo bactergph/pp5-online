@@ -1,5 +1,5 @@
 'use client'
-import {savedRecordPage} from '@/lib/saved-record-page'
+import {savedRecordPage,SAVED_RECORD_PAGE_SIZE,type SavedRecordPageSize} from '@/lib/saved-record-page'
 import SavedRecordPagination from './SavedRecordPagination'
 
 import {substituteDocumentNames} from '@/lib/substitute-document-model'
@@ -19,6 +19,7 @@ export default function SubstituteSavedHistory({year,term,revision,disabled,pdfD
   const [page,setPage]=useState<SubstituteHistoryPage>({days:[],teacher_names:{},nextBefore:null})
   const [stats,setStats]=useState<Array<{teacherId:string;periods:number;name:string}>>([])
   const [loadedScope,setLoadedScope]=useState(''),[loading,setLoading]=useState(false),[error,setError]=useState(''),[search,setSearch]=useState('')
+  const [pageSize,setPageSize]=useState<SavedRecordPageSize>(SAVED_RECORD_PAGE_SIZE)
   const [pageNumber,setPageNumber]=useState(1),[sort,setSort]=useState('newest')
   const [status,setStatus]=useState('all'),[expanded,setExpanded]=useState('')
   const scope=`${year}:${term}`,request=useRef(0)
@@ -49,7 +50,7 @@ export default function SubstituteSavedHistory({year,term,revision,disabled,pdfD
     const byDate=a.day.date.localeCompare(b.day.date),byName=nameA.localeCompare(nameB,'th')
     return (sort==='oldest'?byDate||byName:sort==='teacher'?byName||-byDate:-byDate||byName)||a.key.localeCompare(b.key)
   })
-  const pagination=savedRecordPage(ordered,pageNumber)
+  const pagination=savedRecordPage(ordered,pageNumber,pageSize)
   function changePage(value:number){setPageNumber(value);setExpanded('')}
   function navigatePage(value:number){changePage(value);document.getElementById('substitute-saved-history')?.scrollIntoView({block:'start',behavior:'instant'})}
   return <section id="substitute-saved-history" tabIndex={-1} className="sub-roster-saved" aria-labelledby="sub-saved-title" aria-busy={loading}>
@@ -71,6 +72,6 @@ export default function SubstituteSavedHistory({year,term,revision,disabled,pdfD
       </tr>{open&&<tr className="sub-history-expanded"><td colSpan={5}><div className="sub-history-detail-heading"><FiFileText aria-hidden="true"/><strong>รายละเอียดคาบสอนแทน</strong><span>{recordNames[record.absentId]} · {dateText(record.day.date)}</span></div><ul className="sub-history-periods">{record.entries.map(row=><li key={row.id}><b>คาบ {row.period}</b><div><strong>{row.room_label||'ไม่ระบุห้อง'} · {row.subject_label||'ไม่ระบุวิชา'}</strong><span>{row.substitute_teacher_id?recordNames[row.substitute_teacher_id]||'ครูสอนแทน':'ยังไม่กำหนดครูสอนแทน'}</span>{row.note&&<small>หมายเหตุ: {row.note}</small>}{row.override_conflicts&&<small className="sub-history-busy-note">{row.conflict_details?.join(' · ')||'มีข้อสังเกตเวลาว่าง'}</small>}</div></li>)}</ul></td></tr>}</Fragment>
     })}</tbody></table></div>}
     {!loading&&!error&&!visible.length&&<div className="sub-roster-empty sub-desk-empty-history"><FiFileText aria-hidden="true"/><h3>{records.length?'ไม่พบรายการที่ตรงกับตัวกรอง':'ยังไม่มีรายการสอนแทนที่บันทึก'}</h3><p>{records.length?'ลองเปลี่ยนชื่อ วันที่ หรือสถานะที่เลือก':'เลือกวันที่ด้านบน แล้วกด “จัดรายการสอนแทน” เพื่อเริ่มงาน'}</p>{(search||status!=='all')&&<button type="button" onClick={()=>{setSearch('');setStatus('all');changePage(1)}}>ล้างตัวกรอง</button>}</div>}
-    {!!pagination.total&&<SavedRecordPagination {...pagination} onPage={navigatePage} disabled={loading}/>}
+    {!!pagination.total&&<SavedRecordPagination {...pagination} onPage={navigatePage} onPageSize={size=>{setPageSize(size);changePage(1)}} disabled={loading}/>}
   </section>
 }

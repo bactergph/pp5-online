@@ -376,3 +376,8 @@
  .sub-roster .coverage-history-sort {display:flex;align-items:center;gap:10px;margin:12px 0;font-size:14px}
  @media(max-width:600px){.sub-roster .sub-record-pagination{display:grid}.sub-roster .sub-record-pagination nav{gap:4px}.sub-roster .sub-record-pagination button{padding:8px 10px}}
 }
+
+@media screen {
+ .sub-roster .sub-record-page-size {display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
+ .sub-roster .sub-record-page-size select {min-height:40px;max-width:100%;padding:8px 30px 8px 10px;border:1px solid var(--sub-line);border-radius:9px;background:#fff;font:inherit;color:var(--sub-ink)}
+}
