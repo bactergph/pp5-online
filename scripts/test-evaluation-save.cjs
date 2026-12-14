@@ -23,7 +23,10 @@ const physicalTraits = Array.from({ length: 8 }, (_, i) => `trait${i + 1}_score`
 assert.deepEqual(Array.from(settings.evaluationStoredFieldKeys('character')), physicalTraits)
 assert.ok(settings.characterDefaultSettingsForBand('1').some(row => row.field_key === 'trait1_1_indicator'), 'Descriptions remain available for the assessment UI')
 let session = { userId: 'teacher', schoolId: 'school', role: 'teacher' }, denyScope = false, failSettings = false, failWrite = null
+let today = '2026-06-01'
+const calendar = {id:'year', school_id:'school',year_be:2569,is_active:true,term1_start_date:'2026-05-18',term1_end_date:'2026-10-02',term2_start_date:'2026-11-02',term2_end_date:'2027-03-19'}
 const tables = { classrooms: [{ id: 'room', level: 'ป.1', academic_year_id: 'year' }], students: [{ id: 'student', classroom_id: 'room' }], evaluation_settings: [], character_traits: [], evaluation_custom_scores: [] }
+tables.academic_years = [calendar]
 const writes = []
 function query(table) {
   const filters = []; let columns = '*'
@@ -64,8 +67,16 @@ const api = load('app/(shell)/evaluation/actions.ts', {
   '@/lib/audit': { logActivity: async () => {}, resolveClassroomSchoolId: async () => 'school' },
   '@/lib/personal-data-scope': { assertPersonalHomeroom: async () => { if (denyScope) throw Error('ไม่มีสิทธิ์ห้องประจำชั้น') }, personalHomeroomIds: async () => null },
   '@/lib/evaluation-settings': settings,
+  '@/lib/daily-attendance': { dailyAttendanceToday: () => today },
 })
 ;(async () => {
+  for (const [date, expected] of [['2026-06-01',1],['2026-12-14',2],['2027-01-05',2],['2026-11-02',2]]) {
+    today = date
+    assert.equal((await api.fetchEvaluationInit()).initialTerm, expected, 'Default term follows the school calendar')
+  }
+  tables.academic_years = [{id:'year',school_id:'school',year_be:2569,is_active:true}]
+  assert.equal((await api.fetchEvaluationInit()).initialTerm,1,'Missing calendar preserves term 1 fallback')
+  tables.academic_years = [calendar]
   for (const [level, band] of [['ป.1', '1'], ['ป.4', '2'], ['ม.1', '3'], ['ม.4', '4']]) {
     tables.classrooms[0].level = level
     tables.evaluation_settings = settings.characterDefaultSettingsForBand(band).map(row => ({ ...row, school_id: 'school' }))

@@ -92,7 +92,7 @@ export default function ScoreEntryPage({ educationBand }: { educationBand?: Acad
   const subjectMap = Object.fromEntries(subjects.map(s => [s.id, s]))
 
   useEffect(() => {
-    void fetchScoreInit(educationBand).then(d => {
+    void fetchScoreInit(educationBand, 'current').then(d => {
       setCanEdit(d.canEdit)
       setUserRole(String(d.role || ''))
       setYears(d.years as Year[])
@@ -102,6 +102,7 @@ export default function ScoreEntryPage({ educationBand }: { educationBand?: Acad
       setClassrooms(list)
       setItems(csList)
       setSubjectListContext(`${list[0]?.id || ''}:${d.initialTerm ?? 1}`)
+      setTerm(d.initialTerm ?? 1)
       skipYearFetch.current = true
       skipClassFetch.current = true
       setSelectedYear(d.activeYearId || '')

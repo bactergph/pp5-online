@@ -4,6 +4,8 @@ import { isSecondaryClassLevel } from '@/lib/class-level'
 import { secondaryActivityRows, type AcademicBand } from '@/lib/secondary-academic'
 import { createServerClient } from '@/lib/supabase'
 import { getSession } from '@/lib/session'
+import { academicTermForDate } from '@/lib/academic-term'
+import { dailyAttendanceToday } from '@/lib/daily-attendance'
 import { logActivity, resolveClassroomSchoolId } from '@/lib/audit'
 import {assertPersonalHomeroom,personalHomeroomIds} from '@/lib/personal-data-scope'
 import {
@@ -93,7 +95,7 @@ export async function fetchEvaluationInit(band?: AcademicBand) {
   const session = await requireSession()
   const db = createServerClient()
   const { data, error } = await db.from('academic_years')
-    .select('id, year_be, is_active')
+    .select('id, year_be, is_active, term1_start_date, term1_end_date, term2_start_date, term2_end_date')
     .eq('school_id', session.schoolId || '')
     .order('year_be', { ascending: false })
 
@@ -117,6 +119,7 @@ export async function fetchEvaluationInit(band?: AcademicBand) {
     canEdit: CAN_EDIT.includes(session.role),
     years: yearList,
     activeYearId: active?.id || '',
+    initialTerm: academicTermForDate(active, dailyAttendanceToday()) || 1,
     classrooms: classrooms.filter(room => !band || isSecondaryClassLevel(room.level) === (band === 'secondary')),
   }
 }
