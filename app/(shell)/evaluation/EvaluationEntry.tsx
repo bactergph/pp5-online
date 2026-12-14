@@ -12,7 +12,7 @@ import {
 } from './actions'
 import LoadingButton from '@/components/LoadingButton'
 import { useAppAlert } from '@/lib/use-app-alert'
-import { activeScorableEvaluationSettings, characterCriteriaTopics, characterDefaultSettingsForBand, educationBandFromClassroomLevel, readingCriteriaTopics, type EvaluationSetting } from '@/lib/evaluation-settings'
+import { activeScorableEvaluationSettings, readingCriteriaTopics, type EvaluationSetting } from '@/lib/evaluation-settings'
 import {
   READING_GRAND_TOTAL_MAX,
   readingTableColumnMax,
@@ -144,20 +144,6 @@ const STYLES = `
   .eval-character-result-cell { text-align:center; font-weight:950; }
   .eval-character-table .eval-select { min-width:58px; padding:6px 5px; }
   .eval-character-column-label { display:block; min-width:80px; max-width:130px; margin:4px auto 0; white-space:normal; line-height:1.6; font-size:12px; }
-  .eval-character-criteria { border:1px solid #fbcfe8; border-radius:16px; background:#fff; overflow:hidden; }
-  .eval-character-criteria > summary { padding:16px 20px; cursor:pointer; color:#9d174d; font-weight:800; background:#fdf2f8; }
-  .eval-character-criteria > summary:focus-visible { outline:3px solid #be185d; outline-offset:-3px; }
-  .eval-character-criteria-hint { margin:0; padding:14px 20px 0; color:#64748b; font-size:14px; line-height:1.7; }
-  .eval-character-criteria-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:0; padding:16px 20px 20px; list-style:none; }
-  .eval-character-topic { padding:16px; border:1px solid #e5e7eb; border-radius:12px; min-width:0; }
-  .eval-character-topic h3 { display:flex; gap:10px; align-items:baseline; margin:0; color:#334155; font-size:16px; line-height:1.6; }
-  .eval-character-topic-number { flex-shrink:0; color:#be185d; }
-  .eval-character-behaviors { margin:10px 0 0; padding:0; list-style:none; display:grid; gap:8px; }
-  .eval-character-behaviors li { display:flex; align-items:baseline; gap:8px; font-size:14px; line-height:1.7; color:#475569; overflow-wrap:anywhere; }
-  .eval-character-behaviors li > span:first-child { flex-shrink:0; color:#9d174d; font-weight:700; }
-  .eval-character-no-detail { margin:10px 0 0; font-size:14px; color:#64748b; }
-  @media (max-width:640px) { .eval-character-criteria-grid { grid-template-columns:1fr; padding:12px; } .eval-character-criteria > summary { padding:14px; } .eval-character-criteria-hint { padding:12px 14px 0; } }
-  @media print { .eval-character-criteria { display:none; } }
   .eval-reading-group-head { background:#edf4ff !important; color:#465b78 !important; border-bottom-color:#E8D9C4 !important; }
   .eval-reading-sub-head { background:#f8fafc !important; color:#475569 !important; }
   .eval-reading-max-head { background:#ede9fe !important; color:#5b21b6 !important; }
@@ -270,17 +256,6 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
   const selectedYear = years.find(year => year.id === yearId)
   const selectedClassroom = classrooms.find(item => item.id === classroomId)
   const columns = useMemo(() => columnsFromSettings(settings, kind, config.columns), [settings, kind, config.columns])
-  const characterTopics = useMemo(() => {
-    if (kind !== 'character') return []
-    const criteria = characterCriteriaTopics(settings.length ? settings : characterDefaultSettingsForBand(
-      educationBandFromClassroomLevel(selectedClassroom?.level || ''),
-    ))
-    return columns.map(column => ({
-      ...column,
-      behaviors: criteria.find(topic => topic.fieldKey === column.key)?.behaviors || [],
-      description: settings.find(setting => setting.field_key === column.key)?.description,
-    }))
-  }, [kind, settings, columns, selectedClassroom?.level])
   const maxScore = kind === 'reading'
     ? READING_GRAND_TOTAL_MAX
     : columns.reduce((sum, column) => sum + (column.type === 'score' ? column.maxScore : 0), 0)
@@ -492,30 +467,6 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
       </div>
 
       <AlertModal />
-
-      {kind === 'character' && classroomId && !loadingRows && (
-        <details className="eval-character-criteria" open>
-          <summary>รายละเอียดหัวข้อประเมินทั้ง {characterTopics.length} ข้อ</summary>
-          <p className="eval-character-criteria-hint">
-            เกณฑ์สำหรับห้อง {selectedClassroom?.level}/{selectedClassroom?.room} · อ่านพฤติกรรมประกอบการประเมิน แล้วให้คะแนนในตารางด้านล่าง · กดหัวข้อด้านบนเพื่อย่อรายละเอียด
-          </p>
-          <ol className="eval-character-criteria-grid">
-            {characterTopics.map((topic, index) => (
-              <li key={topic.key} className="eval-character-topic">
-                <h3><span className="eval-character-topic-number">ข้อ {topic.short || index + 1}</span><span>{topic.label}</span></h3>
-                {topic.description && <p className="eval-character-no-detail">{topic.description}</p>}
-                {topic.behaviors.length ? (
-                  <ul className="eval-character-behaviors">
-                    {topic.behaviors.map(behavior => (
-                      <li key={behavior.shortLabel}><span>{behavior.shortLabel}</span><span>{behavior.label}</span></li>
-                    ))}
-                  </ul>
-                ) : <p className="eval-character-no-detail">ยังไม่ได้กำหนดรายละเอียดพฤติกรรมสำหรับข้อนี้</p>}
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
 
       {!classroomId ? (
         <div className="eval-empty">เลือกห้องเรียนก่อน</div>
