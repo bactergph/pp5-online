@@ -2,7 +2,7 @@
 import Swal from 'sweetalert2'
 import { isSecondaryClassLevel } from '@/lib/class-level'
 import type { AcademicBand } from '@/lib/secondary-academic'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   fetchEvaluationClassrooms,
   fetchEvaluationData,
@@ -11,6 +11,7 @@ import {
   type EvaluationKind,
 } from './actions'
 import LoadingButton from '@/components/LoadingButton'
+import NameColumnHandle, { useNameColumnWidth } from '@/components/table/NameColumnHandle'
 import { useAppAlert } from '@/lib/use-app-alert'
 import { activeScorableEvaluationSettings, readingCriteriaTopics, type EvaluationSetting } from '@/lib/evaluation-settings'
 import {
@@ -143,6 +144,10 @@ const STYLES = `
   .eval-character-level-cell { text-align:center; color:#be185d; font-weight:950; }
   .eval-character-result-cell { text-align:center; font-weight:950; }
   .eval-character-table .eval-select { min-width:58px; padding:6px 5px; }
+  .eval-character-table-wrap { max-width:100%; max-height:65vh; isolation:isolate; }
+  .eval-character-table thead { position:sticky; top:0; z-index:6; }
+  .eval-character-table thead :is(.sticky-no,.sticky-code,.sticky-name) { z-index:8; }
+  .eval-character-scroll-hint { margin:0; padding:10px 18px; font-size:13px; line-height:1.6; color:#64748b; background:#f8fafc; border-bottom:1px solid #e5e7eb; }
   .eval-character-column-label { display:block; min-width:80px; max-width:130px; margin:4px auto 0; white-space:normal; line-height:1.6; font-size:12px; }
   .eval-reading-group-head { background:#edf4ff !important; color:#465b78 !important; border-bottom-color:#E8D9C4 !important; }
   .eval-reading-sub-head { background:#f8fafc !important; color:#475569 !important; }
@@ -200,6 +205,19 @@ const STYLES = `
       background: #f8fafc;
     }
   }
+  .eval-character-table { table-layout:fixed; min-width:calc(1092px + var(--name-col,190px)); }
+  .eval-character-table .sticky-name {
+    width:var(--name-col,190px); min-width:var(--name-col,190px); max-width:var(--name-col,190px);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:left;
+    box-shadow:4px 0 10px #18202f08; padding-right:16px;
+  }
+  .eval-character-table th.sticky-name { text-align:center; }
+  @media (max-width:760px) {
+    .eval-character-table { min-width:calc(988px + var(--name-col,190px)); }
+    .eval-character-table .eval-character-number-col { width:36px !important; }
+    .eval-character-table .eval-character-code-col { display:none; }
+  }
+  @media print { .eval-character-table-wrap { max-height:none; overflow:visible; } }
 `
 
 function resultFromScore(total: number, max: number) {
@@ -249,6 +267,7 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
   const [dirty, setDirty] = useState(false)
   const [defaultsReady, setDefaultsReady] = useState(false)
   const [loadedContext, setLoadedContext] = useState('')
+  const { width: nameWidth, setWidth: setNameWidth } = useNameColumnWidth(190)
   const entryContext = `${kind}:${yearId}:${classroomId}:${term}`
   const { notify, clearAlert, AlertModal } = useAppAlert()
   const skipYearFetch = useRef(true)
@@ -487,7 +506,16 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
             </div>
           </div>
 
-          <div className="eval-table-wrap">
+          {kind === 'character' && (
+            <p id="eval-character-grid-help" className="eval-character-scroll-hint">
+              ลากขอบขวาของช่องชื่อเพื่อย่อ–ขยาย · เลื่อนตารางเพื่อดูคะแนนด้านข้าง โดยชื่อและหัวตารางจะอยู่ให้เห็นเสมอ
+            </p>
+          )}
+          <div className={`eval-table-wrap${kind === 'character' ? ' eval-character-table-wrap' : ''}`}
+            tabIndex={kind === 'character' ? 0 : undefined}
+            role={kind === 'character' ? 'region' : undefined}
+            aria-label={kind === 'character' ? 'ตารางประเมินคุณลักษณะนักเรียน' : undefined}
+            aria-describedby={kind === 'character' ? 'eval-character-grid-help' : undefined}>
             {kind === 'reading' ? (
               <table className="eval-table eval-reading-table">
                 <thead>
@@ -576,12 +604,22 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
                 </tbody>
               </table>
             ) : kind === 'character' ? (
-              <table className="eval-table eval-character-table">
+              <table className="eval-table eval-character-table" style={{ '--name-col': `${nameWidth}px` } as CSSProperties}>
+                <colgroup>
+                  <col className="eval-character-number-col" style={{ width: 54 }} />
+                  <col className="eval-character-code-col" style={{ width: 86 }} />
+                  <col style={{ width: nameWidth }} />
+                  {columns.map(column => <col key={column.key} style={{ width: 100 }} />)}
+                  <col style={{ width: 76 }} />
+                  <col style={{ width: 76 }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <th rowSpan={4} className="sticky-no">เลขที่</th>
                     <th rowSpan={4} className="sticky-code">เลขประจำตัว</th>
-                    <th rowSpan={4} className="sticky-name">ชื่อ - สกุล</th>
+                    <th rowSpan={4} className="sticky-name name-col-sized">
+                      ชื่อ - สกุล<NameColumnHandle width={nameWidth} onResize={setNameWidth} />
+                    </th>
                     <th colSpan={columns.length} className="eval-character-group-head">
                       ผลประเมินคุณลักษณะอันพึงประสงค์
                     </th>
@@ -615,7 +653,8 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
                       <tr key={student.id} style={student.status === 'ย้ายออก' ? { opacity: 0.55 } : undefined}>
                         <td className="sticky-no">{student.student_number}</td>
                         <td className="sticky-code">{student.student_code || '-'}</td>
-                        <td className="sticky-name" style={{ fontWeight: 800 }}>
+                        <td className="sticky-name name-col-sized" style={{ fontWeight: 800 }}
+                          title={`${student.prefix || ''}${student.first_name} ${student.last_name}`}>
                           {student.prefix}{student.first_name} {student.last_name}
                           {student.status === 'ย้ายออก' && <span style={{ marginLeft: 6, color: '#dc2626', fontSize: 12 }}>({student.status})</span>}
                         </td>
