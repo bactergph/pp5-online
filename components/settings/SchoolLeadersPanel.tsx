@@ -3,10 +3,13 @@
 import Link from 'next/link'
 import StaffPicker, { type StaffOption } from '@/components/StaffPicker'
 import { SUBJECT_GROUPS } from '@/lib/subject-groups'
+import { ACADEMIC_BANDS, type AcademicBandFields } from '@/lib/academic-bands'
 
 export type LeaderSlot = { name: string; userId: string | null }
 
 type Props = {
+  bandLeads: AcademicBandFields
+  onBandLeadChange: (field: keyof AcademicBandFields, id: string | null) => void
   staff: StaffOption[]
   directorUserId: string | null
   directorName: string
@@ -70,6 +73,8 @@ function countSlots(slots: Array<{ userId: string | null; name: string }>) {
 }
 
 export default function SchoolLeadersPanel({
+  bandLeads,
+  onBandLeadChange,
   staff,
   directorUserId,
   directorName,
@@ -102,7 +107,9 @@ export default function SchoolLeadersPanel({
   saving = false,
   onSaveClick,
 }: Props) {
+  const bands = ACADEMIC_BANDS.filter(({ field }) => field in bandLeads)
   const tracked = [
+    ...bands.map(({ field }) => ({ userId: bandLeads[field] || null, name: '' })),
     { userId: directorUserId, name: directorName },
     { userId: academicHeadUserId, name: academicHeadName },
     { userId: measurementHeadUserId, name: measurementHeadName },
@@ -119,7 +126,7 @@ export default function SchoolLeadersPanel({
       <div className="leaders-status-bar">
         <div className="leaders-status-bar__main">
           <p className="leaders-status-bar__desc">
-            กำหนดแล้ว {stats.filled}/{stats.total} ตำแหน่ง · พร้อมลงนาม {stats.linked} · มีชื่ออย่างเดียว {stats.manual} · ยังไม่กำหนด {stats.total - stats.filled}
+            กำหนดแล้ว {stats.filled}/{stats.total} ตำแหน่ง · เชื่อมกับบุคลากร {stats.linked} · มีชื่ออย่างเดียว {stats.manual} · ยังไม่กำหนด {stats.total - stats.filled}
           </p>
         </div>
         {showSaveCta && onSaveClick && (
@@ -267,6 +274,24 @@ export default function SchoolLeadersPanel({
                 onChange={onMeasurementHeadChange}
               />
             </div>
+          </div>
+        </section>
+
+        <section className="school-leaders-block school-leaders-block--academic">
+          <div className="school-leaders-block__head">
+            <div>
+              <h3>วิชาการช่วงชั้น</h3>
+              <p>{bands.length ? 'เลือกผู้จัดสอนแทนตามช่วงชั้น หากยังไม่มีภาพลายเซ็น ระบบจะพิมพ์ชื่อและเว้นที่ให้เซ็นใน PDF' : 'รออัปเดตฐานข้อมูลโรงเรียน ระหว่างนี้พิมพ์ใบสอนแทนด้วยผู้ลงนามเดิมได้'}</p>
+            </div>
+          </div>
+          <div className="leaders-rows">
+            {bands.map(({ field, label }) => (
+              <div key={field} className="leaders-row">
+                <div className="leaders-row__label"><span>{label}</span></div>
+                <StaffPicker staff={staff} value={bandLeads[field] || null}
+                  placeholder="เลือกผู้รับผิดชอบ" onChange={id => onBandLeadChange(field, id)} />
+              </div>
+            ))}
           </div>
         </section>
 

@@ -25,6 +25,10 @@ export const SCHOOL_PROFILE_KEYS = [
   'acting_director_user_id',
   'academic_head_user_id',
   'measurement_head_user_id',
+  'academic_kindergarten_id',
+  'academic_primary_lower_id',
+  'academic_primary_upper_id',
+  'academic_secondary_lower_id',
   'layout_tuner_enabled',
   'education_type',
 ] as const
@@ -76,7 +80,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function schoolProfile(row: Record<string, unknown>) {
   const profile: Record<string, unknown> = {}
-  for (const key of SCHOOL_PROFILE_KEYS) profile[key] = row[key] ?? null
+  for (const key of SCHOOL_PROFILE_KEYS) {
+    if (key in row) profile[key] = row[key] ?? null
+  }
   return profile
 }
 

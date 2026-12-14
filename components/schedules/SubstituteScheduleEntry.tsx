@@ -150,7 +150,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
       const result=await buildSubstitutePdf({
         schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,date:pdfDate,
         year:years.find(row=>row.id===year)?.year_be||0,term,academicHead:context.academicHead,
-        director:directorDisplayName(context.school,''),times:day.period_times??[],teachers,
+        director:directorDisplayName(context.school,''),bandSigners:context.bandSigners,times:day.period_times??[],teachers,
         note:day.day?.note,teacherNames:substituteDocumentNames(rows,{...names,...historyNames,...day.teacher_names}),entries:rows,
       })
       const url=URL.createObjectURL(result.blob),link=document.createElement('a')

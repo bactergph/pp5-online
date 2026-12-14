@@ -15,6 +15,9 @@ function load(file) {
 }
 
 const format = load('lib/school-backup/format.ts')
+assert.equal('academic_primary_lower_id' in format.schoolProfile({name:'เดิม'}),false)
+assert.equal(format.schoolProfile({academic_primary_lower_id:'test'}).academic_primary_lower_id,'test')
+assert.equal(format.schoolProfile({academic_primary_lower_id:null}).academic_primary_lower_id,null)
 const fileName = format.schoolBackupFileName('โรงเรียนโพนอย/1', 2568, new Date('2026-11-10T15:05:00Z'))
 assert.equal(fileName, 'Database_โรงเรียน โรงเรียนโพนอย 1 ปีการศึกษา 2568 202611102205.json')
 assert.equal(format.normalizeBackupFileName('Database_โรงเรียน โพนอย'), 'Database_โรงเรียน โพนอย.json')

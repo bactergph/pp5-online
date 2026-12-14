@@ -40,10 +40,13 @@ function query(table){
  const q={select:(_fields,options)=>{countOnly=!!options?.head;return q},eq:(key,value)=>{filters.push(row=>key.split('.').reduce((v,k)=>v?.[k],row)===value);return q},in:(key,values)=>{filters.push(row=>values.includes(row[key]));return q},neq:(key,value)=>{filters.push(row=>row[key]!==value);return q},order:()=>q,limit:()=>q,
  update:value=>{operation='update';payload=value;return q},insert:value=>{operation='insert';payload=value;return q},upsert:(value,options)=>{operation='upsert';payload=value;conflicts=options?.onConflict?.split(',');return q},delete:()=>{operation='delete';return q},
  maybeSingle:async()=>{const result=execute();return {...result,data:result.data?.[0]||null}},single:async()=>{const result=execute();return {...result,data:result.data?.[0]||null}},then:(resolve,reject)=>Promise.resolve().then(execute).then(resolve,reject)}
+ q.or=condition=>{assert.equal(condition,'is_active.eq.true,email.like.pending-%');filters.push(row=>row.is_active||row.email?.startsWith('pending-'));return q}
  return q
 }
 const db={from:query,rpc:async(name,args)=>{rpcCalls.push({name,args});if(failure==='rpc')return {error:{message:'simulated RPC failure'}};assert.equal(name,'set_school_active_year');for(const row of tables.academic_years)if(row.school_id===args.p_school)row.is_active=row.id===args.p_year;return {error:null}}}
 const imports={
+ '@/lib/academic-bands':pure('lib/academic-bands.ts'),
+ '@/lib/leader-staff':{actingLeaderRole:()=> 'teacher',attachTypedNamesToStaff:async()=>({})},
  crypto:require('node:crypto'),'@/lib/session':{getSession:async()=>actor},'@/lib/supabase':{createServerClient:()=>db},'@/lib/school-record-scope':guard,
  '@/lib/audit':{logActivity:async()=>{},resolveClassroomSchoolId:async id=>tables.classrooms.find(r=>r.id===id)?.school_id,resolveClassSubjectContext:async id=>({schoolId:tables.classrooms.find(r=>r.id===tables.class_subjects.find(cs=>cs.id===id)?.classroom_id)?.school_id})},
  '@/lib/personal-data-scope':{limitsToOwnSubjects:async()=>false},'@/lib/students-cache':{invalidateClassroomStudents:()=>{},invalidateClassroomStudentsMany:()=>{}},'@/lib/school-calendar-cache':{invalidateSchoolCalendar:()=>{}},
@@ -58,6 +61,11 @@ async function ok(call,label){const result=await call();assert.ok(result&&typeof
  await denied(()=>api.saveSchool(null,{name:'Another school'}),'no second tenant via legacy school form')
  await denied(()=>api.updateSchoolActingDirector({acting_director:'Wrong',acting_director_position:'ครู',acting_director_user_id:'tb'}),'foreign acting director')
  await denied(()=>api.saveSchool('a',{membership_kind:'school',member_plan:'school'}),'school form cannot change package')
+ await denied(()=>api.saveSchoolLeaders({academic_primary_lower_id:'tb'}),'foreign band teacher')
+ await ok(()=>api.saveSchoolLeaders({academic_primary_lower_id:'ta'}),'assign school band teacher')
+ assert.equal(tables.schools[0].academic_primary_lower_id,'ta')
+ await ok(()=>api.saveSchoolLeaders({academic_primary_lower_id:null}),'clear school band teacher')
+ assert.equal(tables.schools[0].academic_primary_lower_id,null)
  await denied(()=>api.saveSchoolLeaders({member_plan:'school'}),'leader form cannot change package')
  await denied(()=>api.saveAcademicYear('yb',{year_be:2571}),'foreign year edit')
  await denied(()=>api.saveAcademicYear(null,{year_be:2571,school_id:'b'}),'foreign year create')

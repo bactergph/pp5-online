@@ -26,6 +26,40 @@ async function test(){
   const teacherNames={absent:'นายครูเจ้าของคาบ ทดสอบ',cover:'นางสาวครูสอนแทน ทดสอบ',second:'นายครูเจ้าของคาบ อีกท่าน'}
   const base={schoolName:'โรงเรียนทดสอบการจัดครูสอนแทน',logoUrl:'/brand/jarnsek-logo-sm.png',date:'2026-11-03',year:2569,term:'2',academicHead:'นางสาวครูวิชาการ ทดสอบ',director:'นายผู้อำนวยการ ทดสอบ',teachers:[],teacherNames,times:Array.from({length:8},(_,i)=>({period:i+1,is_break:false,start_time:`${8+i}:30`,end_time:`${9+i}:30`}))}
   const entries=n=>Array.from({length:n},(_,i)=>({absent_teacher_id:'absent',period:i+1,room_label:`ป.${i%6+1}/1`,subject_label:`รายวิชาทดสอบ ${i+1}`,substitute_teacher_id:'cover',leave_type:'ไปราชการ',note:null}))
+  const save=async(name,result)=>fs.writeFileSync(path.join(out,name+'.pdf'),Buffer.from(await result.blob.arrayBuffer()))
+  const bandSigners=['kindergarten','primary-lower','primary-upper','secondary-lower'].map((band,i)=>({
+    band,name:'นางสาววิชาการ ทดสอบ'+(i+1),signatureUrl:i===1?base.logoUrl:null,
+  }))
+  for(const [name,rooms,expected] of [
+    ['band',['ป.1/1','ป.3/2'],['ป.1-3']],
+    ['mixed',['อ.2/1','ป.1/1','ป.5/1','ม.2/1','ม.5/1'],['อนุบาล','ป.1-3','ป.4-6','ม.1-3']],
+    ['unassigned',['ม.6/2'],[]],
+  ]){
+    const {doc,events,result}=await buildPdf({...base,bandSigners,entries:entries(rooms.length).map((row,i)=>({...row,room_label:rooms[i]}))})
+    assert.deepEqual(events.filter(e=>/^(วิชาการช่วงชั้น |หัวหน้าวิชาการ|ผู้อำนวยการสถานศึกษา)/.test(e.text)).map(e=>e.text),
+      [...expected.map(label=>'วิชาการช่วงชั้น '+label),'หัวหน้าวิชาการ','ผู้อำนวยการสถานศึกษา'])
+    assert.equal(doc.getNumberOfPages(),1)
+    assert.ok(events.every(e=>e.y<=doc.internal.pageSize.getHeight()-8))
+    await save(name,result)
+  }
+  const coverage=await buildCoveragePdf({...base,bandSigners,document:{band:'primary-upper',date:base.date,absent:[{name:'ครูทดสอบ'}],rows:[{roomLabel:'ป.4/1',teacherName:'ครูดูแล'}]}})
+  assert.deepEqual(coverage.events.filter(e=>e.text.startsWith('วิชาการช่วงชั้น')).map(e=>e.text),['วิชาการช่วงชั้น ป.4-6'])
+  await save('coverage-band',coverage.result)
+  const workload=await load('lib/jspdf-schedules.ts').buildWorkloadPdfBlob({...base,title:'สรุปภาระงานสอน ภาคเรียนที่ 2 ปีการศึกษา 2569',schoolLogoUrl:base.logoUrl,fileName:'workload.pdf',academicHeadName:base.academicHead,directorName:base.director,
+    rows:Array.from({length:45},(_,i)=>({name:'นางสาวทดสอบ บุคลากร '+(i+1),hours:25,note:'กิจกรรมครู 120 นาที/สัปดาห์ (แยกจากคาบสอน)'}))})
+  const table=documents.at(-1).doc.lastAutoTable
+  assert.equal(table.body.length,45)
+  assert.ok(table.body.every(r=>r.height>9 && r.cells[3].text.length>1))
+  await save('workload',workload)
+  const staff=await load('lib/jspdf-staff.ts').buildStaffPdf(base.schoolName,Array.from({length:45},(_,i)=>({
+    prefix:'นาย',full_name:'ทดสอบ รายชื่อ'+(i+1),position:i?'ครู':'ผู้อำนวยการโรงเรียน',username:i?'teacher'+i:'test-account-with-an-extra-long-username',email:'private@example.test',password:'secret',
+  })))
+  const personnel=documents.at(-1)
+  assert.equal(personnel.doc.lastAutoTable.body.length,45)
+  assert.equal(personnel.events.filter(e=>e.text==='รายชื่อบุคลากร').length,personnel.doc.getNumberOfPages())
+  assert.ok(!personnel.events.some(e=>/private|secret/.test(e.text)))
+  await save('staff',staff)
+  console.log('PASS: band signatures, mixed levels, coverage, workload wrapping, staff pagination')
   const cases=[
     ['six-with-logo',{...base,entries:entries(6)},1],
     ['footer-long',{...base,note:'คำชี้แจงเพิ่มเติม '.repeat(90)+'จบหมายเหตุท้ายเอกสาร',entries:entries(6)},null],

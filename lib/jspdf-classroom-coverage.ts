@@ -1,11 +1,13 @@
 import {appendDocumentNote} from './jspdf-document-note'
+import type {BandSigner} from './academic-bands'
+import {substituteSignatures} from './jspdf-substitute-signers'
 import {jsPDF} from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import {applyThaiFonts,loadImageDataUrl} from './jspdf-thai-font'
 import {scheduleSchoolName} from './schedule-school-name'
 import {COVERAGE_BANDS,type CoverageDocument} from './classroom-coverage'
 
-export async function buildClassroomCoveragePdf(input:{document:CoverageDocument;schoolName:string;logoUrl?:string|null;year:number;term:string;academicHead:string;director:string}){
+export async function buildClassroomCoveragePdf(input:{document:CoverageDocument;schoolName:string;logoUrl?:string|null;year:number;term:string;academicHead:string;director:string;bandSigners?:BandSigner[]}){
   const record=input.document
   if(!record.rows.length)throw Error('ยังไม่มีห้องที่บันทึกไว้')
   const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true})
@@ -17,8 +19,8 @@ export async function buildClassroomCoveragePdf(input:{document:CoverageDocument
   const school=wrap(scheduleSchoolName(input.schoolName),18,logo?content-34:content)
   const absent=wrap(`ครูที่ไม่อยู่ ${record.absent.length} คน: ${record.absent.map(t=>t.name).join(', ')}`,14)
   const titleY=18+school.length*7,absentY=titleY+23,tableY=absentY+absent.length*5.7+4
-  const signerNames=[input.academicHead,input.director].map(name=>wrap(`(${name||'................................................'})`,14,80))
-  const signerHeight=20+Math.max(...signerNames.map(lines=>lines.length))*5.7
+  const signatures=await substituteSignatures(doc,input,new Set([record.band]))
+  const signerHeight=signatures.height
   const headers=new Set<number>()
   const header=()=>{const page=doc.getCurrentPageInfo().pageNumber;if(headers.has(page))return;headers.add(page)
     if(logo)doc.addImage(logo,'JPEG',margin,10,14,14)
@@ -33,8 +35,7 @@ export async function buildClassroomCoveragePdf(input:{document:CoverageDocument
   autoTable(doc,{startY:tableY,margin:{left:margin,right:margin,top:tableY,bottom:signerHeight+25},theme:'grid',showHead:'everyPage',rowPageBreak:'avoid',head:[['ระดับชั้น / ห้อง','ครูเข้าดูแลประจำชั้นทั้งวัน']],body:record.rows.map(row=>[row.roomLabel,row.teacherName]),styles:{font:'THSarabunNew',fontSize:16,textColor:0,lineColor:80,lineWidth:.18,cellPadding:2.2,minCellHeight:12,valign:'middle',overflow:'linebreak'},headStyles:{fontStyle:'bold',fillColor:242,textColor:0,halign:'center'},alternateRowStyles:{fillColor:255},columnStyles:{0:{cellWidth:48,halign:'center'},1:{cellWidth:134}},didDrawPage:header})
   const end=(doc as jsPDF&{lastAutoTable:{finalY:number}}).lastAutoTable.finalY
   const noteY=appendDocumentNote(doc,record.note,{y:end,top:tableY,bottom:297-signerHeight-25,left:margin,width:content,header})
-  const signY=noteY+15
-  signerNames.forEach((lines,index)=>{const x=margin+content*(index===0?.25:.75);text('ลงชื่อ ................................................',x,signY,15,false,true);text(lines,x,signY+7,14,false,true);text(index===0?'หัวหน้าวิชาการ':'ผู้อำนวยการสถานศึกษา',x,signY+7+lines.length*5.7,14,false,true)})
+  signatures.draw(noteY)
   for(let page=1;page<=doc.getNumberOfPages();page++){doc.setPage(page);text(`หน้า ${page} / ${doc.getNumberOfPages()}`,width-margin-18,289,11)}
   return {blob:doc.output('blob'),fileName:`ครูดูแลประจำชั้น-${record.date}-${record.band}.pdf`}
 }

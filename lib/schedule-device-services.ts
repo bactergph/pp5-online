@@ -547,7 +547,7 @@ export function createDeviceScheduleServices({read,write,onComputing,teacherLimi
         await putDocuments(year,term,{...current.substitutes,[date]:next});return {ok:true}
       })
     }),
-    fetchSubstitutePdfContext:async()=>({...exportContext(),academicHead:plan().document?.academicHeadName||''}),
+    fetchSubstitutePdfContext:async()=>({...exportContext(),academicHead:plan().document?.academicHeadName||'',bandSigners:[]}),
     deleteSubstituteEntries:(id,expected,ids)=>outcome(async()=>{
       const {year,term,date}=dayKey(id)
       return mutate(year,term,async current=>{

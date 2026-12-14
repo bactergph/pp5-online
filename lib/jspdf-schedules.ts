@@ -1,4 +1,5 @@
 import { scheduleSchoolName } from '@/lib/schedule-school-name'
+import { staffTablePdf } from './jspdf-staff'
 import { jsPDF } from 'jspdf'
 import { applyThaiFonts, loadImageDataUrl } from '@/lib/jspdf-thai-font'
 import { SCHEDULE_DAYS } from '@/lib/schedules'
@@ -373,39 +374,14 @@ export async function buildWorkloadPdfBlob(input: {
   directorPosition?: string
   rows: { name: string; hours: number; note?: string }[]
 }) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
-  await applyThaiFonts(doc)
-  const logo = await loadImageDataUrl(input.schoolLogoUrl, 200, 0.8)
-  const pageW = 210
-  const margin = 14
-  const drawHeader = () => {
-    let y = 14
-    if (logo) { try { doc.addImage(logo, 'JPEG', (pageW - 16) / 2, y, 16, 16) } catch { /* ignore */ } }
-    y += 20
-    doc.setFont('THSarabunNew', 'bold'); doc.setFontSize(18); doc.text(scheduleSchoolName(input.schoolName), pageW / 2, y, { align: 'center' })
-    doc.setFont('THSarabunNew', 'normal'); doc.setFontSize(16); doc.text(input.title, pageW / 2, y + 8, { align: 'center' })
-    return y + 16
-  }
-  let y = drawHeader()
-  const widths = [14, 90, 38, 40]
-  const headers = ['ลำดับ', 'ชื่อ-นามสกุล', 'ภาระงาน', 'หมายเหตุ']
-  const drawHead = () => {
-    let x = margin
-    headers.forEach((label, i) => { drawCell(doc, x, y, widths[i], 13, label, i === 2 ? 'คาบ/สัปดาห์' : '', { fill: HEADER_BG, line1Size: 14, line2Size: 12 }); x += widths[i] })
-    y += 13
-  }
-  drawHead()
   const rows = [...input.rows].sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name, 'th'))
-  rows.forEach((row, index) => {
-    if (y > 250) { doc.addPage(); y = drawHeader(); drawHead() }
-    const values = [String(index + 1), row.name, String(row.hours), row.note || '']
-    let x = margin
-    values.forEach((value, i) => { drawCell(doc, x, y, widths[i], 9, value, '', { line1Size: 14, line1Bold: i === 0 || i === 2 }); x += widths[i] })
-    y += 9
+  const { doc, end } = await staffTablePdf({
+    schoolName: input.schoolName, schoolLogoUrl: input.schoolLogoUrl, title: input.title, workload: true,
+    headers: ['ลำดับ', 'ชื่อ-นามสกุล', 'ภาระงาน\n(คาบ/สัปดาห์)', 'หมายเหตุ'],
+    widths: [16, 73, 33, 60],
+    rows: rows.map((row, index) => [String(index + 1), row.name, String(row.hours), row.note || '']),
   })
-  if (y + 8 + 6.3 * 3 > 297 - 8) { doc.addPage(); y = 24 }
-  y += 10
-  drawSigners(doc, y, 210, 14, [
+  drawSigners(doc, end + 11, 210, 14, [
     { name: input.academicHeadName, role: 'หัวหน้าวิชาการ' },
     { name: input.directorName, role: input.directorPosition || 'ผู้อำนวยการสถานศึกษา' },
   ])

@@ -40,6 +40,7 @@ const filters = []
 const schedules = load('lib/schedules.ts')
 const query = { select() { return query }, eq(key, value) { filters.push([key, value]); return query }, in(column, values) { filters.push([column, values]); return query }, order() { return query }, then(resolve) { return Promise.resolve({ data: teachers, error: failTeachers ? { message: 'offline' } : null }).then(resolve) } }
 const api = load('app/(shell)/schedules/extended-actions.ts', {
+  '@/lib/teacher-homeroom': { withHomeroomOrder: async (_, __, rows) => rows },
   '@/lib/session': { getSession: async () => session }, '@/lib/schedules': { SCHEDULE_VIEW_ROLES: ['admin', 'teacher'], SCHEDULE_TEACHING_ROLES: schedules.SCHEDULE_TEACHING_ROLES },
   '@/lib/supabase': { createServerClient: () => ({ from(table) { assert.equal(table, 'users'); return query } }) },
   '@/lib/schedule-store': { loadSchedule: async (school, year, term) => { loads++; assert.equal(school, 'school'); assert.equal(year, 'year'); assert.equal(term, 2); return data } },

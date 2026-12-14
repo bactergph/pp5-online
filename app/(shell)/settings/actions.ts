@@ -7,6 +7,7 @@ import { createServerClient } from '@/lib/supabase'
 import { getSession, createSession } from '@/lib/session'
 import { clearUserFromLeaderSlots, syncSchoolLeaderSlot, syncUserRoleToSchoolLeaders } from '@/lib/school-leaders'
 import { formatStaffName } from '@/lib/roles'
+import { ACADEMIC_BANDS, type AcademicBandFields } from '@/lib/academic-bands'
 import {assertPersonalHomeroom,limitsToOwnSubjects} from '@/lib/personal-data-scope'
 import {assertContentUnitRows,assertScoreTerms,coTeachersFromUnits,scoreTermVisible,splitOfferingTeachers,storedContentUnits,type ContentUnit} from '@/lib/class-subject-offer'
 import { isSecondaryClassLevel } from '@/lib/class-level'
@@ -451,7 +452,7 @@ export async function updateSchoolActingDirector(payload: {
 
 export async function fetchSchoolUsers() {
   const session = await requireSchoolSession(true)
-  if (staffAccessError(session)) return {schoolId:null,code:null,users:[],canManage:false,viewerRole:session.role}
+  if (staffAccessError(session)) return {schoolId:null,schoolName:'',code:null,users:[],canManage:false,viewerRole:session.role}
   const db = createServerClient()
   const query = db.from('users')
     .select('id, email, username, prefix, full_name, position, role, is_homeroom, is_active, signature_url')
@@ -472,14 +473,17 @@ export async function fetchSchoolUsers() {
     homeroomRooms: homeroomRooms.get(user.id) || [],
   }))
   let code: string | null = null
+  let schoolName = ''
   if (session.schoolId) {
-    const { data: sc } = await db.from('schools').select('code').eq('id', session.schoolId).maybeSingle()
+    const { data: sc } = await db.from('schools').select('code,name').eq('id', session.schoolId).maybeSingle()
+    schoolName = sc?.name || ''
     code = sc?.code ?? null
   }
   return {
     schoolId: session.schoolId,
     code,
     users: orderedStaff,
+    schoolName,
     canManage: hasRole(session, ADMIN_ROLES),
     viewerRole: session.role,
   }
@@ -498,7 +502,7 @@ export async function fetchSchoolStaff() {
   return withHomeroomOrder(db, session.schoolId, data || [])
 }
 
-export async function saveSchoolLeaders(payload: {
+export async function saveSchoolLeaders(payload: AcademicBandFields & {
   director_user_id?: string | null
   director_name?: string | null
   vice_director_user_id?: string | null
@@ -516,9 +520,16 @@ export async function saveSchoolLeaders(payload: {
   const schoolId = session.schoolId
   if (!schoolId) return { error: 'ยังไม่ได้เลือกโรงเรียน' }
   const editableFields=new Set(['director_user_id','director_name','vice_director_user_id','vice_director_name','acting_director_user_id','acting_director','acting_director_position','academic_head_user_id','academic_head_name','measurement_head_user_id','measurement_head_name'])
+  for (const { field } of ACADEMIC_BANDS) editableFields.add(field)
   if (Object.keys(payload).some(key=>!editableFields.has(key))) return {error:'ข้อมูลที่ส่งมาไม่ใช่การตั้งค่าผู้บริหารโรงเรียน'}
 
   const db = createServerClient()
+  const selected = new Set(ACADEMIC_BANDS.map(({ field }) => payload[field]).filter((id): id is string => id != null))
+  if (selected.size) {
+    const { data, error } = await db.from('users').select('id').eq('school_id', schoolId)
+      .or('is_active.eq.true,email.like.pending-%').in('id', [...selected])
+    if (error || data?.length !== selected.size) return { error: 'กรุณาเลือกวิชาการช่วงชั้นจากบุคลากรของโรงเรียนนี้' }
+  }
   const { actingLeaderRole, attachTypedNamesToStaff } = await import('@/lib/leader-staff')
   let linked: Record<string, { userId: string | null; name: string | null }>
   try {

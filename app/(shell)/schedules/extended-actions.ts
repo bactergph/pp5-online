@@ -12,6 +12,8 @@ import type {SubstituteHistoryPage} from '@/lib/substitute-history'
 
 import { createServerClient } from '@/lib/supabase'
 import { getSession } from '@/lib/session'
+import { ACADEMIC_BANDS, type BandSigner } from '@/lib/academic-bands'
+import { formatStaffName } from '@/lib/roles'
 import { logActivity } from '@/lib/audit'
 import {
   DEFAULT_PERIOD_TIMES,
@@ -280,8 +282,30 @@ export async function saveSubstituteDay(substituteDayId:string,expected:Substitu
 export async function fetchSubstitutePdfContext() {
   const session = await requireScheduleSession()
   if (!session.schoolId || !canEdit(session)) throw new Error('ไม่มีสิทธิ์')
-  const context = await fetchScheduleExportContext()
-  return { ...context, academicHead: context.school?.academic_head_name || '' }
+  const db = createServerClient()
+  const [context, leads] = await Promise.all([
+    fetchScheduleExportContext(),
+    db.from('schools').select('academic_kindergarten_id,academic_primary_lower_id,academic_primary_upper_id,academic_secondary_lower_id')
+      .eq('id', session.schoolId).single(),
+  ])
+  if (leads.error) {
+    if (['42703', 'PGRST204'].includes(leads.error.code)) {
+      return { ...context, academicHead: context.school?.academic_head_name || '', bandSigners: [] }
+    }
+    throw new Error('โหลดข้อมูลวิชาการช่วงชั้นไม่สำเร็จ')
+  }
+  const ids = ACADEMIC_BANDS.map(({ field }) => leads.data[field]).filter(Boolean)
+  const bandSigners: BandSigner[] = []
+  if (ids.length) {
+    const { data, error } = await db.from('users').select('id,prefix,full_name,signature_url')
+      .eq('school_id', session.schoolId).or('is_active.eq.true,email.like.pending-%').in('id', ids)
+    if (error) throw new Error('โหลดลายเซ็นวิชาการช่วงชั้นไม่สำเร็จ')
+    for (const { id, field } of ACADEMIC_BANDS) {
+      const user = data.find(person => person.id === leads.data[field])
+      if (user) bandSigners.push({ band: id, name: formatStaffName(user.prefix, user.full_name), signatureUrl: user.signature_url })
+    }
+  }
+  return { ...context, academicHead: context.school?.academic_head_name || '', bandSigners }
 }
 
 export async function deleteSubstituteEntries(dayId:string,expected:SubstituteChange[],ids:string[]){return substituteDocuments.changeDocumentEntries(dayId,expected,expected,ids)}

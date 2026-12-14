@@ -7,6 +7,8 @@ import { fetchSchoolUsers, updateUser, toggleUserActive, resetTeacherPassword, d
 import { useAppAlert } from '@/lib/use-app-alert'
 import { ROLE_LABELS } from '@/lib/roles'
 import { classBand, homeroomGroupLabel } from '@/lib/teacher-order'
+import { enqueueFileExport } from '@/lib/pdf/pdf-export-queue'
+import { FiDownload } from 'react-icons/fi'
 
 type User = {
   id: string
@@ -59,6 +61,7 @@ export default function UsersPage() {
   const [band, setBand] = useState('all')
   const [isHomeroom, setIsHomeroom] = useState(false)
   const [schoolId, setSchoolId] = useState<string | null>(null)
+  const [schoolName, setSchoolName] = useState('')
   const [schoolCode, setSchoolCode] = useState<string | null>(null)
   const [canManage, setCanManage] = useState(false)
   const [viewerRole, setViewerRole] = useState<string | null>(null)
@@ -80,7 +83,8 @@ export default function UsersPage() {
 
   async function loadUsers(showLoading = true) {
     if (showLoading) setLoading(true)
-    const { schoolId: sid, code, users: data, canManage: manage, viewerRole: role } = await fetchSchoolUsers()
+    const { schoolId: sid, schoolName, code, users: data, canManage: manage, viewerRole: role } = await fetchSchoolUsers()
+    setSchoolName(schoolName)
     setSchoolId(sid)
     setSchoolCode(code)
     setCanManage(manage)
@@ -435,10 +439,22 @@ export default function UsersPage() {
             </select>
           </label>
         </div>
-        {canManage && <div className="flex flex-wrap gap-2"><button onClick={()=>setTableMode(true)} className="btn btn-secondary">เพิ่ม / แก้ไขแบบตาราง</button><button onClick={openAdd} className="btn btn-primary" style={{ flexShrink: 0 }}>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-secondary" disabled={loading || !filtered.length}
+            onClick={() => {
+              const people = filtered.map(({ prefix, full_name, position, username }) => ({ prefix, full_name, position, username }))
+              enqueueFileExport({ label: 'รายชื่อบุคลากร', fileName: 'รายชื่อบุคลากร.pdf', run: async () => {
+                const { buildStaffPdf } = await import('@/lib/jspdf-staff')
+                return buildStaffPdf(schoolName, people)
+              } })
+            }}>
+            <FiDownload aria-hidden="true" /> บันทึก PDF ({filtered.length} คน)
+          </button>
+        {canManage && <><button onClick={()=>setTableMode(true)} className="btn btn-secondary">เพิ่ม / แก้ไขแบบตาราง</button><button onClick={openAdd} className="btn btn-primary" style={{ flexShrink: 0 }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }}><path d="M12 5v14M5 12h14"/></svg>
           เพิ่มบุคลากร
-        </button></div>}
+        </button></>}
+        </div>
       </div>
 
       <div className="table-card data-card">

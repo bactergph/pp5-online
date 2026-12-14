@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation'
 import LoadingButton from '@/components/LoadingButton'
 import { type StaffOption } from '@/components/StaffPicker'
 import SchoolLeadersPanel from '@/components/settings/SchoolLeadersPanel'
+import { ACADEMIC_BANDS, type AcademicBandFields } from '@/lib/academic-bands'
 import { fetchMySchool, saveSchool, searchSchools, setMySchool, createMySchool, updateSchoolActingDirector, fetchSubjectGroupHeads, saveSubjectGroupHeads, fetchSchoolStaff, saveSchoolLeaders } from '../actions'
 import { loadSchoolSettings } from '@/lib/school-settings-boot'
 import GoogleDriveIntegrationPanel from '@/components/settings/GoogleDriveIntegrationPanel'
@@ -138,7 +139,7 @@ function SchoolTabIcon({ d }: { d: string }) {
 }
 
 export default function SchoolSettingsPage() {
-  const [school, setSchool] = useState<Partial<School>>({})
+  const [school, setSchool] = useState<Partial<School> & AcademicBandFields>({})
   const [loading, setLoading] = useState(true)
   const [loadError,setLoadError] = useState<string|null>(null)
   const [reloadToken,setReloadToken] = useState(0)
@@ -169,6 +170,7 @@ export default function SchoolSettingsPage() {
   const [viceDirectorUserId, setViceDirectorUserId] = useState<string | null>(null)
   const [academicHeadUserId, setAcademicHeadUserId] = useState<string | null>(null)
   const [academicHeadName, setAcademicHeadName] = useState('')
+  const [bandLeads, setBandLeads] = useState<AcademicBandFields>({})
   const [measurementHeadUserId, setMeasurementHeadUserId] = useState<string | null>(null)
   const [measurementHeadName, setMeasurementHeadName] = useState('')
   const [actingDirectorUserId, setActingDirectorUserId] = useState<string | null>(null)
@@ -205,6 +207,8 @@ export default function SchoolSettingsPage() {
         setActingDirectorUserId(data.acting_director_user_id || null)
         setAcademicHeadUserId(data.academic_head_user_id || null)
         setAcademicHeadName(data.academic_head_name || '')
+        setBandLeads(Object.fromEntries(ACADEMIC_BANDS.filter(({ field }) => field in data)
+          .map(({ field }) => [field, data[field] ?? null])))
         setMeasurementHeadUserId(data.measurement_head_user_id || null)
         setMeasurementHeadName(data.measurement_head_name || '')
       } else setStep(0)
@@ -334,7 +338,12 @@ export default function SchoolSettingsPage() {
   }
   // บันทึกผู้บริหาร + หัวหน้ากลุ่มสาระ แล้วไปต่อ
   function leaderFormPayload() {
+    const changedBands: AcademicBandFields = {}
+    for (const { field } of ACADEMIC_BANDS) {
+      if (field in bandLeads && bandLeads[field] !== school[field]) changedBands[field] = bandLeads[field]
+    }
     return {
+      ...changedBands,
       director_name: directorName,
       director_user_id: directorUserId,
       vice_director_name: viceDirectorName,
@@ -350,6 +359,9 @@ export default function SchoolSettingsPage() {
   }
   function applySavedLeaders(leaders?: Record<string, string | null>, heads?: Record<string, { name: string; userId: string | null }>) {
     if (leaders) {
+      const savedBands: AcademicBandFields = {}
+      for (const { field } of ACADEMIC_BANDS) if (field in leaders) savedBands[field] = leaders[field]
+      setSchool(current => ({ ...current, ...savedBands }))
       if ('director_user_id' in leaders) setDirectorUserId(leaders.director_user_id)
       if ('director_name' in leaders) setDirectorName(leaders.director_name || '')
       if ('vice_director_user_id' in leaders) setViceDirectorUserId(leaders.vice_director_user_id)
@@ -494,6 +506,8 @@ export default function SchoolSettingsPage() {
   function renderLeadersPanel(opts?: { showSaveCta?: boolean }) {
     return (
       <SchoolLeadersPanel
+        bandLeads={bandLeads}
+        onBandLeadChange={(field, id) => setBandLeads(current => ({ ...current, [field]: id }))}
         staff={staff}
         directorUserId={directorUserId}
         directorName={directorName}

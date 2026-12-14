@@ -92,7 +92,7 @@ export default function ClassroomCoverageDesk({onBack,initialScope,backLabel='�
     try{
       const [context,latest]=await Promise.all([ops.fetchSubstitutePdfContext(),ops.fetchClassroomCoverage(year,term)])
       const savedDocument=latest.find(d=>d.id===record.id);if(!savedDocument)throw Error('เอกสารถูกลบแล้ว กรุณาโหลดรายการล่าสุด')
-      const result=await buildClassroomCoveragePdf({document:savedDocument,schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,year:years.find(y=>y.id===year)?.year_be||0,term:String(term),academicHead:context.academicHead,director:directorDisplayName(context.school,'')})
+      const result=await buildClassroomCoveragePdf({document:savedDocument,schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,year:years.find(y=>y.id===year)?.year_be||0,term:String(term),academicHead:context.academicHead,director:directorDisplayName(context.school,''),bandSigners:context.bandSigners})
       const url=URL.createObjectURL(result.blob);setDownload({url,fileName:result.fileName})
       const a=document.createElement('a');a.href=url;a.download=result.fileName;document.body.appendChild(a);try{a.click()}finally{a.remove()}
     }catch(e){setError(e instanceof Error?e.message:'สร้าง PDF ไม่สำเร็จ')}finally{operation.current=false;setWorking('')}

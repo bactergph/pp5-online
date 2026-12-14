@@ -1,4 +1,6 @@
 import {appendDocumentNote} from './jspdf-document-note'
+import {roomBands, type BandSigner} from './academic-bands'
+import {substituteSignatures} from './jspdf-substitute-signers'
 import {levelPeriodTimes,hasPeriodProfiles} from '@/lib/schedule-period-profiles'
 import {scheduleSchoolName} from '@/lib/schedule-school-name'
 import {jsPDF} from 'jspdf'
@@ -7,6 +9,7 @@ import {applyThaiFonts,loadImageDataUrl} from '@/lib/jspdf-thai-font'
 import {periodTimeLabel,type PeriodTimeRow} from '@/lib/schedule-helpers'
 
 export type SubstitutePdfInput={
+  bandSigners?: BandSigner[]
   schoolName:string;logoUrl?:string|null;date:string;year:number;term:string
   note?:string|null;academicHead:string;director:string;times:PeriodTimeRow[]
   teachers:{id:string;prefix:string;full_name:string}[];teacherNames?:Record<string,string>
@@ -32,7 +35,6 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
   {
     const clockLabel=(entry:SubstitutePdfInput['entries'][number])=>periodTimeLabel(levelPeriodTimes(input.times,entry.room_label||''),entry.period)
     const entries=[...input.entries].sort((a,b)=>teacherIds.indexOf(a.absent_teacher_id)-teacherIds.indexOf(b.absent_teacher_id)||(hasPeriodProfiles(input.times)?clockLabel(a).localeCompare(clockLabel(b)):a.period-b.period)||(a.room_label||'').localeCompare(b.room_label||'','th'))
-    const signatureWidth=content
     const detailWeights=[43,12,27,23,49,48,38,29]
     const detailSum=detailWeights.reduce((sum,value)=>sum+value,0)
     const widths=detailWeights.map(value=>value/detailSum*content)
@@ -43,14 +45,8 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
     const teacherLines=doc.splitTextToSize(`ครูที่ลา ${teacherIds.length} คน: ${teacherIds.map(id=>names.get(id)||'ไม่ระบุชื่อ').join(', ')}`,content) as string[]
     const schoolY=16,titleY=schoolY+(schoolLines.length-1)*7+7
     const teacherY=titleY+16,tableTop=teacherY+teacherLines.length*6+4
-    doc.setFont('THSarabunNew','normal');doc.setFontSize(15)
-    doc.setFontSize(14)
-    const signerWidth=signatureWidth*0.46
-    const signerLines=Math.max(...[input.academicHead,input.director].map(name=>(doc.splitTextToSize(`(${name||'........................................................'})`,signerWidth) as string[]).length))
-    const signerLineHeight=14*1.15*25.4/72
-    const signatureHeight=6+signerLines*signerLineHeight+9
-    const blockHeight=signatureHeight
-    const signatureGap=10,bottomLimit=height-15,bodyBottom=bottomLimit-blockHeight-signatureGap
+    const signatures=await substituteSignatures(doc,input,roomBands(entries),date)
+    const bodyBottom=height-15-signatures.height
     const drawHeader=()=>{
       const page=doc.getCurrentPageInfo().pageNumber
       if(drawnHeaders.has(page))return
@@ -90,22 +86,7 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
       }
     }
     contentY=appendDocumentNote(doc,input.note,{y:contentY,top:tableTop,bottom:bodyBottom,left:margin,width:content,header:drawHeader})
-    let blockTop=contentY+signatureGap
-    if(blockTop+blockHeight>bottomLimit+0.01){doc.addPage();drawHeader();blockTop=tableTop+6}
-    const signatureY=blockTop
-    doc.setFont('THSarabunNew','normal');doc.setFontSize(15)
-    let signLine='ลงชื่อ '
-    while(signLine.length<46&&doc.getTextWidth(`${signLine}.`)<=signerWidth-1)signLine+='.'
-    const signature=(center:number,y:number,name:string,role:string,maxWidth:number)=>{
-      text(signLine,center,y,15,false,true)
-      doc.setFontSize(14)
-      const lines=doc.splitTextToSize(`(${name||'........................................................'})`,maxWidth) as string[]
-      text(lines,center,y+6,14,false,true)
-      const roleY=y+6+lines.length*signerLineHeight+1
-      text(role,center,roleY,14,false,true);text(`วันที่ ${date}`,center,roleY+6,14,false,true)
-    }
-    signature(margin+signatureWidth*0.27,signatureY,input.academicHead,'หัวหน้าวิชาการ',signerWidth)
-    signature(margin+signatureWidth*0.73,signatureY,input.director,'ผู้อำนวยการสถานศึกษา',signerWidth)
+    signatures.draw(contentY)
   }
   for(let page=1;page<=doc.getNumberOfPages();page++){
     doc.setPage(page)

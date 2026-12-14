@@ -6,6 +6,7 @@ let users=[{id:'owner',role:'admin',school_id:'school',is_active:true,full_name:
 function query(table){const filters=[];let mutation=false;const q={select:()=>q,order:()=>q,eq:(k,v)=>{filters.push(r=>r[k]===v);filtersRead.push([k,v]);return q},neq:(k,v)=>{filters.push(r=>r[k]!==v);return q},update:()=>{mutation=true;return q},delete:()=>{mutation=true;return q},maybeSingle:async()=>({data:users.find(r=>filters.every(f=>f(r)))||null,error:null}),single:async()=>({data:users.find(r=>filters.every(f=>f(r)))||null,error:null}),then:(resolve,reject)=>Promise.resolve().then(()=>{if(mutation)writes++;return {data:table==='users'?users.filter(r=>filters.every(f=>f(r))):[],error:null}}).then(resolve,reject)};return q}
 const db={from:query,auth:{admin:{updateUserById:async()=>{authWrites++;return {error:null}},deleteUser:async()=>{authWrites++;return {error:null}}}}}
 const actions=load('app/(shell)/settings/actions.ts',n=>({
+  '@/lib/teacher-homeroom':{readHomeroomSeats:async()=>[]},'@/lib/teacher-order':require('./helpers/load-pure-ts.cjs')('lib/teacher-order.ts'),
   crypto:require('node:crypto'),'@/lib/session':{getSession:async()=>actor},'@/lib/supabase':{createServerClient:()=>db},'@/lib/staff-permissions':perms,'@/lib/school-leaders':{syncUserRoleToSchoolLeaders:async()=>{},clearUserFromLeaderSlots:async()=>{}},'@/lib/audit':{logActivity:async()=>{}},'@/lib/school-temp-password':{SCHOOL_TEMP_PASSWORD:'temporary'},
 })[n]||{})
 async function run(){
