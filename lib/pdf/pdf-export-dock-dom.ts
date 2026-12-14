@@ -1,5 +1,7 @@
 'use client'
 
+import './pdf-export-dock.css'
+
 import {
   dismissPdfExportDock,
   downloadAllReadyPdfExportJobs,
@@ -28,7 +30,7 @@ function isPrintCapturePage() {
 }
 
 function statusText(job: PdfExportJob) {
-  if (job.status === 'pending') return 'กำลังสร้าง...'
+  if (job.status === 'pending') return 'กำลังสร้างไฟล์ กรุณารอสักครู่'
   if (job.status === 'error') return job.error || 'ไม่สำเร็จ'
   return 'พร้อมดาวน์โหลด'
 }
@@ -83,7 +85,7 @@ function renderDock() {
         ? `<button type="button" class="pdf-export-dock__btn pdf-export-dock__btn--primary" data-pdf-action="download" data-id="${escapeHtml(job.id)}">ดาวน์โหลด</button>`
         : '',
       job.status === 'error'
-        ? `<button type="button" class="pdf-export-dock__btn" data-pdf-action="remove" data-id="${escapeHtml(job.id)}">ลบ</button>`
+        ? `<button type="button" class="pdf-export-dock__btn pdf-export-dock__btn--ghost" data-pdf-action="remove" data-id="${escapeHtml(job.id)}" aria-label="นำรายการที่ผิดพลาดออก">×</button>`
         : '',
       job.status === 'ready'
         ? `<button type="button" class="pdf-export-dock__btn pdf-export-dock__btn--ghost" data-pdf-action="remove" data-id="${escapeHtml(job.id)}" aria-label="ลบ">✕</button>`
@@ -94,6 +96,7 @@ function renderDock() {
       <li class="pdf-export-dock__item ${tone}">
         <div class="pdf-export-dock__item-main">
           <span class="pdf-export-dock__item-name" title="${escapeHtml(job.label)}">${escapeHtml(job.label)}</span>
+          <span class="pdf-export-dock__filename" title="${escapeHtml(job.fileName)}">${escapeHtml(job.fileName)}</span>
           <span class="pdf-export-dock__item-status">${escapeHtml(statusText(job))}</span>
         </div>
         <div class="pdf-export-dock__item-actions">${actions}</div>
@@ -110,15 +113,17 @@ function renderDock() {
     : ''
 
   host.innerHTML = `
-    <aside class="pdf-export-dock" aria-live="polite" aria-label="สถานะส่งออกไฟล์">
+    <aside class="pdf-export-dock" aria-label="สถานะส่งออกไฟล์">
       <header class="pdf-export-dock__head">
         <div class="pdf-export-dock__title-wrap">
           ${pendingCount > 0
             ? '<span class="pdf-export-dock__spinner" aria-hidden="true"></span>'
-            : '<span class="pdf-export-dock__check" aria-hidden="true">✓</span>'}
+            : readyCount > 0
+              ? '<span class="pdf-export-dock__check" aria-hidden="true">✓</span>'
+              : '<span class="pdf-export-dock__check is-error" aria-hidden="true">!</span>'}
           <div>
-            <strong class="pdf-export-dock__title">${escapeHtml(title)}</strong>
-            <p class="pdf-export-dock__hint">ติดตามได้แม้เปลี่ยนหน้า · กดปิดเมื่อเสร็จ</p>
+            <strong class="pdf-export-dock__title" role="status">${escapeHtml(title)}</strong>
+            <p class="pdf-export-dock__hint">${pendingCount ? 'ใช้งานหน้าอื่นต่อได้ระหว่างรอ' : readyCount ? 'เลือกดาวน์โหลดไฟล์ที่ต้องการด้านล่าง' : 'ตรวจสอบรายละเอียด แล้วส่งออกใหม่อีกครั้ง'}</p>
           </div>
         </div>
         <button type="button" class="pdf-export-dock__close" data-pdf-action="dismiss" aria-label="ปิดกล่องส่งออก">×</button>
@@ -138,9 +143,10 @@ function onHostClick(event: Event) {
   const id = btn.dataset.id
   if (action === 'dismiss') dismissPdfExportDock()
   else if (action === 'download' && id) {
-    downloadPdfExportJob(id)
-    btn.classList.add('is-done')
-    btn.textContent = 'สำเร็จ'
+    if (downloadPdfExportJob(id)) {
+      btn.classList.add('is-done')
+      btn.textContent = 'ดาวน์โหลดอีกครั้ง'
+    }
   }
   else if (action === 'remove' && id) removePdfExportJob(id)
   else if (action === 'download-all') {
@@ -151,7 +157,7 @@ function onHostClick(event: Event) {
     btn.setAttribute('disabled', 'true')
     void downloadAllReadyPdfExportJobs()
       .then(ok => {
-        btn.classList.add('is-done')
+        btn.classList.toggle('is-done', ok)
         btn.textContent = ok ? 'ดาวน์โหลด ZIP แล้ว' : (prev || 'ดาวน์โหลด ZIP')
       })
       .catch(() => {
