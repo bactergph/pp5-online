@@ -105,8 +105,21 @@ function readingTableColumnKey(column: ReadingTableColumn, index: number) {
   return `spacer-${index}`
 }
 
-function readingTableColumnLabel(column: ReadingTableColumn) {
-  if (column.kind === 'score' || column.kind === 'total') return column.label
+function readingTableColumnLabel(column: ReadingTableColumn, detail?: string) {
+  if (column.kind === 'score' && detail) {
+    const text = detail.trim().replace(/^สามารถ\s*/, '')
+    let short = ''
+    for (const { segment } of new Intl.Segmenter('th', { granularity: 'word' }).segment(text)) {
+      if ((short + segment).length > 30) break
+      short += segment
+    }
+    if (!short) short = Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(text)).slice(0, 24).map(part => part.segment).join('')
+    if (short.trimEnd().length >= text.length) return text
+    // Keep a complete phrase when the excerpt reaches an explanation in parentheses.
+    short = short.replace(/\s*[(（][^）)]*$/, '').replace(/(?:ที่|จาก|โดย|และ)$/, '').trimEnd()
+    return `${short}ฯ`
+  }
+  if (column.kind === 'total' || column.kind === 'score') return column.label
   return ''
 }
 
@@ -153,6 +166,7 @@ const STYLES = `
   .eval-reading-sub-head { background:#f8fafc !important; color:#475569 !important; }
   .eval-reading-max-head { background:#ede9fe !important; color:#5b21b6 !important; }
   .eval-reading-score-cell { text-align:center; padding:6px !important; }
+  .eval-reading-indicator-label { display:block; white-space:normal; overflow-wrap:anywhere; font-size:12px; line-height:1.6; }
   .eval-reading-total-cell { text-align:center; background:#f5f3ff !important; color:#5b21b6; font-weight:900; }
   .eval-reading-grand-cell { text-align:center; background:#edf4ff !important; color:#465b78; font-weight:950; }
   .eval-reading-level-cell { text-align:center; color:#235bc8; font-weight:950; }
@@ -287,9 +301,13 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
     () => (kind === 'reading' ? readingTableFlatColumns(readingGroups) : []),
     [kind, readingGroups],
   )
+  const readingDescriptions = useMemo(() => ({
+    ...Object.fromEntries(READING_COLUMNS.map(column => [column.key, column.label])),
+    ...Object.fromEntries(readingCriteriaTopics(settings).flatMap(topic => topic.indicators.map(indicator => [indicator.fieldKey, indicator.label]))),
+  }), [settings])
   const hasStudentCode = kind === 'reading' || kind === 'character'
   const dataColumnWidths = kind === 'reading'
-    ? [...readingColumns.map(column => column.kind === 'spacer' ? 24 : column.kind === 'total' ? 64 : 88), 76, 76, 76]
+    ? [...readingColumns.map(column => column.kind === 'spacer' ? 24 : column.kind === 'total' ? 64 : 128), 76, 76, 76]
     : kind === 'character' ? [...columns.map(() => 100), 76, 76]
     : [...columns.map(column => column.type === 'score' ? 130 : 150), ...(kind === 'activities' ? [] : [86, 92])]
   const tableStyle = {
@@ -557,8 +575,11 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
                   </tr>
                   <tr>
                     {readingColumns.map((column, index) => (
-                      <th key={readingTableColumnKey(column, index)} className="eval-reading-sub-head">
-                        {readingTableColumnLabel(column)}
+                      <th key={readingTableColumnKey(column, index)} className="eval-reading-sub-head"
+                        title={column.kind === 'score' ? `${column.label} ${readingDescriptions[column.key] || ''}`.trim() : undefined}>
+                        <span className={column.kind === 'score' ? 'eval-reading-indicator-label' : undefined}>
+                          {readingTableColumnLabel(column, column.kind === 'score' ? readingDescriptions[column.key] : undefined)}
+                        </span>
                       </th>
                     ))}
                   </tr>
@@ -600,6 +621,7 @@ export default function EvaluationEntry({ kind, educationBand }: { kind: Evaluat
                             <td key={readingTableColumnKey(column, index)} className="eval-reading-score-cell">
                               <select
                                 className="eval-select"
+                                aria-label={`${student.prefix || ''}${student.first_name} ${student.last_name} · ${readingDescriptions[column.key] || column.label}`}
                                 disabled={!canEdit}
                                 value={studentRow[column.key] || ''}
                                 onChange={event => setValue(student.id, column.key, event.target.value)}
