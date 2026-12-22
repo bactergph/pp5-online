@@ -15,6 +15,7 @@ import {
   totalActiveActivityHours,
 } from '@/lib/evaluation-settings'
 import { drawJsPdfCheckbox } from '@/lib/jspdf-check-mark'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { applyThaiFonts, loadImageDataUrl } from '@/lib/jspdf-thai-font'
 import {
   DEFAULT_PP5_PRINT_LAYOUTS,
@@ -1803,8 +1804,7 @@ function drawAchievementPage(ctx: DrawCtx, students: ReportStudent[], pageNumber
   const box = contentBox(layout)
   drawPageMark(doc, pageNumber)
 
-  const subjects = [...data.subjects]
-    .sort((a, b) => a.order_number - b.order_number)
+  const subjects = sortSubjectsByMoeCurriculum(data.subjects || [], item => item.subject, data.classroom?.level)
     .slice(0, CLASS_ACHIEVEMENT_MAX_SUBJECTS)
 
   let y = box.top

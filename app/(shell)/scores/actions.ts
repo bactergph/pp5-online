@@ -10,6 +10,7 @@ import { getScoreEntryPeriod } from '@/lib/score-entry-period'
 import {limitsToOwnSubjects} from '@/lib/personal-data-scope'
 import {scoreTermVisible,teacherOwnsOffering} from '@/lib/class-subject-offer'
 import {selectClassSubjectOfferings} from '@/lib/class-subject-term'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { mergeScoreEdit, readScoreInputs, type ScoreEdit } from '@/lib/score-edits'
 
 async function requireSession() {
@@ -60,27 +61,36 @@ async function loadScoreSubjects(
   if (roomError) throw new Error('โหลดห้องเรียนไม่สำเร็จ กรุณาลองใหม่')
   if (!room) throw new Error('ไม่มีสิทธิ์ดูห้องเรียนนี้')
   const own = await limitsToOwnSubjects(session)
-  type OfferingRow = { id: string; classroom_id: string; subject_id: string; teacher_id: string | null; co_teacher_ids?: string[] | null; content_units?: unknown; score_terms?: unknown; order_number: number; semester?: number | null }
-  const full = 'id, classroom_id, subject_id, teacher_id, co_teacher_ids, content_units, score_terms, order_number, semester'
+  type SubjectMeta = { code?: string | null; name?: string | null; subject_group?: string | null; type?: string | null }
+  type OfferingRow = { id: string; classroom_id: string; subject_id: string; teacher_id: string | null; co_teacher_ids?: string[] | null; content_units?: unknown; score_terms?: unknown; order_number: number; semester?: number | null; subjects?: SubjectMeta | SubjectMeta[] | null }
+  const subjectOf = (row: OfferingRow): SubjectMeta | null => (Array.isArray(row.subjects) ? row.subjects[0] : row.subjects) ?? null
+  const sortOfferings = (list: OfferingRow[]) => {
+    if (typeof sortSubjectsByMoeCurriculum !== 'function') return list
+    if (!list.some(row => Boolean(subjectOf(row)))) return list
+    return sortSubjectsByMoeCurriculum(list, subjectOf, room.level)
+  }
+  const full = 'id, classroom_id, subject_id, teacher_id, co_teacher_ids, content_units, score_terms, order_number, semester, subjects(code, name, subject_group, type)'
   const result = await db.from('class_subjects').select(full)
     .eq('classroom_id', classroomId).in('semester', [0, term]).order('order_number')
   let rows = (result.data || []) as OfferingRow[]
   let error = result.error
   if (error && /co_teacher_ids|content_units|score_terms/.test(error.message)) {
-    const legacy = await db.from('class_subjects').select('id, classroom_id, subject_id, teacher_id, order_number, semester')
+    const legacy = await db.from('class_subjects').select('id, classroom_id, subject_id, teacher_id, order_number, semester, subjects(code, name, subject_group, type)')
       .eq('classroom_id', classroomId).in('semester', [0, term]).order('order_number')
     rows = (legacy.data || []) as OfferingRow[]
     error = legacy.error
   }
   if (error && /semester/.test(error.message)) {
-    const plain = await db.from('class_subjects').select('id, classroom_id, subject_id, teacher_id, order_number')
+    const plain = await db.from('class_subjects').select('id, classroom_id, subject_id, teacher_id, order_number, subjects(code, name, subject_group, type)')
       .eq('classroom_id', classroomId).order('order_number')
     if (plain.error) throw new Error('โหลดรายวิชาไม่สำเร็จ กรุณาลองใหม่')
-    return ((plain.data || []) as OfferingRow[]).filter(row => !own || teacherOwnsOffering(row, session.userId))
+    return sortOfferings(((plain.data || []) as OfferingRow[]).filter(row => !own || teacherOwnsOffering(row, session.userId)))
   }
   if (error) throw new Error('โหลดรายวิชาไม่สำเร็จ กรุณาลองใหม่')
-  return selectClassSubjectOfferings(rows, room.level, term)
-    .filter(row => scoreTermVisible(row.semester, row.score_terms, term) && (!own || teacherOwnsOffering(row, session.userId)))
+  return sortOfferings(
+    selectClassSubjectOfferings(rows, room.level, term)
+      .filter(row => scoreTermVisible(row.semester, row.score_terms, term) && (!own || teacherOwnsOffering(row, session.userId)))
+  )
 }
 
 /** ปี + วิชา + ห้องของปีที่ active + วิชาในห้องแรก — ลด waterfall ตอนเปิดหน้า */
@@ -90,7 +100,7 @@ export async function fetchScoreInit(band?: AcademicBand, initialTerm: 1 | 2 | '
   const sid = session.schoolId || ''
   const [years, subjects] = await Promise.all([
     db.from('academic_years').select('id, year_be, is_active, term1_start_date, term1_end_date, term2_start_date, term2_end_date').eq('school_id', sid).order('year_be', { ascending: false }),
-    db.from('subjects').select('id, code, name').eq('school_id', sid).order('code'),
+    db.from('subjects').select('id, code, name, subject_group, type').eq('school_id', sid).order('code'),
   ])
   const yearList = years.data || []
   const active = yearList.find(y => y.is_active) || yearList[0]
@@ -112,7 +122,9 @@ export async function fetchScoreInit(band?: AcademicBand, initialTerm: 1 | 2 | '
     role: session.role,
     canEdit: CAN_EDIT.includes(session.role),
     years: yearList,
-    subjects: subjects.data || [],
+    subjects: typeof sortSubjectsByMoeCurriculum === 'function'
+      ? sortSubjectsByMoeCurriculum(subjects.data || [], s => s)
+      : (subjects.data || []),
     activeYearId: active?.id || '',
     classrooms,
     classSubjects,

@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase'
 import { getSession } from '@/lib/session'
 import { isSecondaryClassLevel } from '@/lib/class-level'
 import { fetchAllRows } from '@/lib/supabase-paginate'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import {
   buildSchoolMisGradesCsv,
   buildSchoolMisSchoolCsv,
@@ -103,21 +104,25 @@ export async function buildSchoolMisGradesExport(params: {
   const room = asNumber((classroom as DbRow).room)
   const gradeLevel = classroomGradeNumber(level)
 
-  const offerings = ((classSubjectRows || []) as DbRow[])
-    .map(row => {
-      const subject = row.subjects as DbRow | null
-      return {
-        class_subject_id: asText(row.id),
-        semester: asNumber(row.semester),
-        order_number: asNumber(row.order_number),
-        code: asText(subject?.code),
-        name: asText(subject?.name),
-        subject_group: asText(subject?.subject_group),
-        type: asText(subject?.type),
-      }
-    })
-    .filter(subject => !secondary || subject.semester === 0 || subject.semester === params.term)
-    .filter(subject => isGradableSchoolMisSubject(subject))
+  const offerings = sortSubjectsByMoeCurriculum(
+    ((classSubjectRows || []) as DbRow[])
+      .map(row => {
+        const subject = row.subjects as DbRow | null
+        return {
+          class_subject_id: asText(row.id),
+          semester: asNumber(row.semester),
+          order_number: asNumber(row.order_number),
+          code: asText(subject?.code),
+          name: asText(subject?.name),
+          subject_group: asText(subject?.subject_group),
+          type: asText(subject?.type),
+        }
+      })
+      .filter(subject => !secondary || subject.semester === 0 || subject.semester === params.term)
+      .filter(subject => isGradableSchoolMisSubject(subject)),
+    subject => subject,
+    level,
+  )
     .filter(subject => {
       if (gradeLevel == null) return true
       const codeGrade = subjectCodeGradeNumber(subject.code)

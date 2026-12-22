@@ -2,6 +2,7 @@
 
 import 'server-only'
 import QRCode from 'qrcode'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { createServerClient } from '@/lib/supabase'
 import { getSession } from '@/lib/session'
 import {
@@ -112,9 +113,7 @@ export async function fetchQrExportInit(): Promise<QrExportInit> {
   return {
     years: (yearsR.data || []) as QrExportInit['years'],
     classrooms: (classroomsR.data || []) as QrExportInit['classrooms'],
-    subjects: Array.from(subjectMap.values()).sort((a, b) =>
-      `${a.code} ${a.name}`.localeCompare(`${b.code} ${b.name}`, 'th'),
-    ),
+    subjects: sortSubjectsByMoeCurriculum(Array.from(subjectMap.values()), s => s),
     driveConnected: Boolean(schoolR.data?.google_drive_folder_id),
   }
 }

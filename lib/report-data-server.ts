@@ -1,6 +1,7 @@
 import 'server-only'
 import { isSecondaryClassLevel } from '@/lib/class-level'
 import { selectClassSubjectOfferings } from '@/lib/class-subject-term'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { secondaryResultFromInput, secondaryActivityRows, type AcademicBand } from '@/lib/secondary-academic'
 
 import { createServerClient } from '@/lib/supabase'
@@ -642,11 +643,17 @@ async function loadReportClassSubjects(
   const filterRows = (rows: DbRow[]) => {
     const candidates = rows.map(row => ({ row, id: asText(row.id), subject_id: asText(row.subject_id), semester: Number(row.semester) }))
     const retained = candidates.filter(candidate => params.includeHistorical || candidate.id === params.classSubjectId).map(candidate => candidate.id)
-    return selectClassSubjectOfferings(candidates, params.level, params.term ?? 0, new Set(retained))
+    const filtered = selectClassSubjectOfferings(candidates, params.level, params.term ?? 0, new Set(retained))
       .map(({ row }) => row)
       .filter(row => !params.classSubjectId || asText(row.id) === params.classSubjectId)
       .filter(row => !params.teacherId || teacherOwnsOffering({ teacher_id: asNullableText(row.teacher_id), co_teacher_ids: Array.isArray(row.co_teacher_ids) ? row.co_teacher_ids as string[] : [] }, params.teacherId))
       .filter(row => params.term !== 1 && params.term !== 2 || scoreTermVisible(Number(row.semester), row.score_terms, params.term))
+    if (typeof sortSubjectsByMoeCurriculum !== 'function') return filtered
+    return sortSubjectsByMoeCurriculum(
+      filtered,
+      row => (Array.isArray(row.subjects) ? row.subjects[0] : row.subjects) as DbRow | null,
+      params.level,
+    )
   }
   const build = (withSemester: boolean) => {
     let query = db.from('class_subjects')

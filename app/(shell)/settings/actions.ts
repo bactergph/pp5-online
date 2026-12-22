@@ -13,6 +13,7 @@ import {assertContentUnitRows,assertScoreTerms,coTeachersFromUnits,scoreTermVisi
 import { isSecondaryClassLevel } from '@/lib/class-level'
 import { logActivity, resolveClassroomSchoolId, resolveClassSubjectContext } from '@/lib/audit'
 import { classSubjectSemesterForLevel, selectClassSubjectOfferings, type ClassSubjectSemester } from '@/lib/class-subject-term'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import {
   characterDefaultSettingsForBand,
   EVALUATION_DEFAULT_SETTINGS,
@@ -1501,7 +1502,9 @@ export async function fetchSubjects() {
     .select('*')
     .eq('school_id', session.schoolId)
     .order('code')
-  return data || []
+  return typeof sortSubjectsByMoeCurriculum === 'function'
+    ? sortSubjectsByMoeCurriculum(data || [], s => s as DbRow)
+    : (data || [])
 }
 
 export async function fetchSchoolSubjectGroups() {
@@ -2530,7 +2533,9 @@ export async function fetchClassSubjectInit() {
     isPersonal,
     years: years.data || [],
     teachers: orderedTeachers.map(t => ({ ...t, is_owner: Boolean(ownerId && t.id === ownerId) })),
-    subjects: subjects.data || [],
+    subjects: typeof sortSubjectsByMoeCurriculum === 'function'
+      ? sortSubjectsByMoeCurriculum(subjects.data || [], s => s as DbRow)
+      : (subjects.data || []),
   }
 }
 
@@ -2584,59 +2589,37 @@ export async function fetchClassSubjects(classroomId: string, semester?: ClassSu
   const room = await db.from('classrooms').select('level').eq('id', classroomId).eq('school_id', session.schoolId).maybeSingle()
   if (room.error) throw new Error(room.error.message)
   if (!room.data) return []
+  const sortRows = <T extends Record<string, unknown>>(list: T[]) => {
+    if (typeof sortSubjectsByMoeCurriculum !== 'function') return list
+    const hasSubjectMeta = list.some(row => Boolean(Array.isArray(row.subjects) ? row.subjects[0] : row.subjects))
+    if (!hasSubjectMeta) return list
+    return sortSubjectsByMoeCurriculum(
+      list,
+      row => (Array.isArray(row.subjects) ? row.subjects[0] : row.subjects) as DbRow | null,
+      room.data?.level,
+    )
+  }
   let query = db.from('class_subjects')
-    .select('*,classrooms!inner(school_id)')
+    .select('*,subjects(code,name,subject_group,type),classrooms!inner(school_id)')
     .eq('classroom_id', classroomId).eq('classrooms.school_id', session.schoolId).order('order_number')
   if (isSecondaryClassLevel(room.data.level) && (semester === 1 || semester === 2)) query = query.in('semester', [0, semester])
   const result = await query
   if (result.error && /semester/.test(result.error.message) && semester !== undefined) {
     const fallback = await db.from('class_subjects')
-      .select('*,classrooms!inner(school_id)')
+      .select('*,subjects(code,name,subject_group,type),classrooms!inner(school_id)')
       .eq('classroom_id', classroomId).eq('classrooms.school_id', session.schoolId).order('order_number')
     if (fallback.error) throw new Error(fallback.error.message)
-    return fallback.data || []
+    return sortRows((fallback.data || []) as DbRow[])
   }
   if (result.error) throw new Error(result.error.message)
   const rows = result.data || []
   const retained = new Set<string>(includeHistorical ? rows.map(row => row.id) : [])
-  return selectClassSubjectOfferings(rows, room.data.level, isSecondaryClassLevel(room.data.level) ? semester ?? 0 : 0, retained)
-}
-
-const CURRICULUM_GROUP_ORDER: Record<string, number> = {
-  'ภาษาไทย': 10,
-  'คณิตศาสตร์': 20,
-  'วิทยาศาสตร์และเทคโนโลยี': 30,
-  'สังคมศึกษา ศาสนา และวัฒนธรรม': 40,
-  'สุขศึกษาและพลศึกษา': 60,
-  'ศิลปะ': 70,
-  'การงานอาชีพ': 80,
-  'ภาษาต่างประเทศ': 90,
-}
-
-function subjectLevelRank(subject: DbRow | null | undefined) {
-  const codeDigits = asText(subject?.code).replace(/\D/g, '')
-  if (codeDigits.length >= 2) {
-    const grade = Number(codeDigits[1])
-    const band = codeDigits[0] === '3' ? 30 : codeDigits[0] === '2' ? 20 : 0
-    if (grade >= 1 && grade <= 6) return band + grade
-  }
-  const nameMatch = asText(subject?.name).match(/(\d+)\s*$/)
-  return nameMatch ? Number(nameMatch[1]) : 99
-}
-
-function curriculumSubjectRank(subject: DbRow | null | undefined) {
-  const code = asText(subject?.code)
-  const name = asText(subject?.name)
-  const group = asText(subject?.subject_group)
-  const levelRank = subjectLevelRank(subject)
-  const groupRank = CURRICULUM_GROUP_ORDER[group] ?? 900
-  const historyOffset = code.startsWith('ส') && (code.endsWith('102') || name.includes('ประวัติ')) ? 10 : 0
-  const antiCorruptionOffset = name.includes('ต้านทุจริต') ? 80 : 0
-  const typeOffset = asText(subject?.type).includes('เพิ่ม') ? 500 : 0
-  return (levelRank * 1000) + typeOffset + groupRank + historyOffset + antiCorruptionOffset
+  const selected = selectClassSubjectOfferings(rows, room.data.level, isSecondaryClassLevel(room.data.level) ? semester ?? 0 : 0, retained)
+  return sortRows(selected as DbRow[])
 }
 
 async function normalizeClassSubjectOrder(db: ReturnType<typeof createServerClient>, classroomId: string, semester?: ClassSubjectSemester) {
+  const { data: room } = await db.from('classrooms').select('level').eq('id', classroomId).maybeSingle()
   let query = db.from('class_subjects')
     .select('id, subject_id, order_number, subjects(code, name, subject_group, type)')
     .eq('classroom_id', classroomId)
@@ -2650,16 +2633,11 @@ async function normalizeClassSubjectOrder(db: ReturnType<typeof createServerClie
     rowsError = fallback.error
   }
   if (rowsError) throw new Error(rowsError.message)
-  const rows = ((data || []) as DbRow[]).slice().sort((a, b) => {
-    const firstSubject = Array.isArray(a.subjects) ? a.subjects[0] : a.subjects
-    const secondSubject = Array.isArray(b.subjects) ? b.subjects[0] : b.subjects
-    const firstRank = curriculumSubjectRank(firstSubject as DbRow | null)
-    const secondRank = curriculumSubjectRank(secondSubject as DbRow | null)
-    if (firstRank !== secondRank) return firstRank - secondRank
-    const firstCode = asText((firstSubject as DbRow | null)?.code)
-    const secondCode = asText((secondSubject as DbRow | null)?.code)
-    return firstCode.localeCompare(secondCode, 'th')
-  })
+  const rows = sortSubjectsByMoeCurriculum(
+    (data || []) as DbRow[],
+    row => (Array.isArray(row.subjects) ? row.subjects[0] : row.subjects) as DbRow | null,
+    room?.level,
+  )
   const changedRows = rows.filter((row, index) => Number(row.order_number || 0) !== index + 1)
   if (changedRows.length === 0) return
   for (const [index, row] of rows.entries()) {
@@ -2738,8 +2716,14 @@ export async function copyClassSubjects(input: ClassSubjectCopyInput, confirmedS
     const session = await requireSchoolSession()
     if (!hasRole(session, ACADEMIC_MANAGE_ROLES)) return { error: 'ไม่มีสิทธิ์', added: 0, skipped: 0 }
     const defaultTeacherId = typeof personalDefaultTeacherId === 'function' ? await personalDefaultTeacherId(session).catch(() => null) : null
-    const result = await executeClassSubjectCopy(createServerClient(), session.schoolId!, input, confirmedSubjectIds, defaultTeacherId)
+    const db = createServerClient()
+    const result = await executeClassSubjectCopy(db, session.schoolId!, input, confirmedSubjectIds, defaultTeacherId)
     if (result.added) {
+      try {
+        const { data: targetRoom } = await db.from('classrooms').select('level').eq('id', input.targetClassroomId).maybeSingle()
+        const targetSemester = targetRoom ? classSubjectSemesterForLevel(targetRoom.level, input.term) : undefined
+        await normalizeClassSubjectOrder(db, input.targetClassroomId, targetSemester)
+      } catch (orderError) { console.error('Class subject copy reorder failed', orderError) }
       try {
         await logActivity({ actor: session, schoolId: session.schoolId, action: 'create', module: 'class_subjects',
           targetType: 'classroom', targetId: input.targetClassroomId,

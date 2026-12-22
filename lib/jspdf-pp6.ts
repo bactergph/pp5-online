@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf'
 import { isSecondaryClassLevel } from '@/lib/class-level'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { drawSecondaryPp6 } from '@/lib/jspdf-secondary-pp6'
 import type {
   ReportClassroom,
@@ -461,7 +462,7 @@ async function drawStudentPage(
   },
 ) {
   const { data, student, term, ranked, showGrade, layout, logoData, homeroomSig, directorSig, rankMap } = input
-  const subjects = data.subjects || []
+  const subjects = sortSubjectsByMoeCurriculum(data.subjects || [], item => item.subject, data.classroom?.level)
   const padX = layout.padSideMm
   const contentTop = layout.padTopMm
   const cellNudge = layout.cellTextNudgeMm ?? -0.85

@@ -3,6 +3,7 @@ import type { AcademicBand } from '@/lib/secondary-academic'
 import SecondaryPp6Pages from '@/components/academic/SecondaryPp6Pages'
 
 import { reportWithSignatureVisibility } from '@/lib/report-signature-visibility'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Image from 'next/image'
 import { useSearchParams } from 'next/navigation'
@@ -2965,9 +2966,7 @@ function ClassSubjectScorePage({
 function AchievementSummaryPage({ data, pageNumber }: { data: ReportPayload | null; pageNumber?: number }) {
   const layout = usePp5SectionLayout('achievement')
   const pageStyle = usePp5PageStyle('achievement')
-  const subjects = (data?.subjects || [])
-    .slice()
-    .sort((a, b) => a.order_number - b.order_number)
+  const subjects = sortSubjectsByMoeCurriculum(data?.subjects || [], item => item.subject, data?.classroom?.level)
     .slice(0, 15)
   const students = data?.students || []
 

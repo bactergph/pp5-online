@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import Swal from 'sweetalert2'
 import 'sweetalert2/dist/sweetalert2.min.css'
 import { isSecondaryClassLevel } from '@/lib/class-level'
+import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import {
   fetchSubjectSettingsInit,
   manageSchoolSubjectGroup,
@@ -264,40 +265,8 @@ function gridToRows(grid: GridRow[], secondary = false): ParsedRow[] {
   return out
 }
 
-function subjectLevelNumber(subject: Subject) {
-  const band = bandFromSubjectCode(subject.code)
-  const grade = gradeFromSubjectCode(subject.code)
-  if (band && grade) return (band === 'ประถม' ? 0 : band === 'ม.ต้น' ? 20 : 30) + grade
-  const nameMatch = subject.name.match(/(\d+)\s*$/)
-  return nameMatch ? Number(nameMatch[1]) : null
-}
-
-const CURRICULUM_GROUP_ORDER: Record<string, number> = {
-  'ภาษาไทย': 10,
-  'คณิตศาสตร์': 20,
-  'วิทยาศาสตร์และเทคโนโลยี': 30,
-  'สังคมศึกษา ศาสนา และวัฒนธรรม': 40,
-  'สุขศึกษาและพลศึกษา': 60,
-  'ศิลปะ': 70,
-  'การงานอาชีพ': 80,
-  'ภาษาต่างประเทศ': 90,
-}
-
-function curriculumSubjectRank(subject: Subject) {
-  const levelRank = subjectLevelNumber(subject) ?? 99
-  const groupRank = CURRICULUM_GROUP_ORDER[subject.subject_group] ?? 900
-  const historyOffset = subject.code.startsWith('ส') && (subject.code.endsWith('102') || subject.name.includes('ประวัติ')) ? 10 : 0
-  const antiCorruptionOffset = subject.name.includes('ต้านทุจริต') ? 80 : 0
-  const typeOffset = subject.type.includes('เพิ่ม') ? 500 : 0
-  return (levelRank * 1000) + typeOffset + groupRank + historyOffset + antiCorruptionOffset
-}
-
-function sortSubjectsByCurriculum(subjects: Subject[]) {
-  return subjects.slice().sort((a, b) => {
-    const rankDiff = curriculumSubjectRank(a) - curriculumSubjectRank(b)
-    if (rankDiff !== 0) return rankDiff
-    return a.code.localeCompare(b.code, 'th')
-  })
+function sortSubjectsByCurriculum(subjects: Subject[], classroomLevel?: string | null) {
+  return sortSubjectsByMoeCurriculum(subjects, s => s, classroomLevel)
 }
 
 export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: 'subjects' | 'activities' }) {
@@ -397,7 +366,7 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
     if (levels.length && !levels.some(level => isSecondaryClassLevel(level) === secondaryRoom)) return false
     const terms = subjectTermList(subject)
     return !secondaryRoom || !terms.length || terms.includes(classSubjectTerm)
-  }))
+  }), selectedClassSubjectClassroom?.level)
   const autoClassSubjects = selectedClassSubjectClassroom
     ? availableClassSubjects.filter(subject => {
       if (!subjectGradeLabels(subject, secondaryRoom).includes(selectedClassSubjectClassroom.level)) return false
