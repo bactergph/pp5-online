@@ -35,7 +35,7 @@ const id=n=>`87000000-0000-4000-8000-${String(n).padStart(12,'0')}`
  const originalMigration=fs.readFileSync('supabase/migrations/087_personal_teaching_homeroom_scope.sql','utf8')
  await db.exec(originalMigration)
  await assert.rejects(q('insert into score_configs(class_subject_id,value)values($1,1)',[id(23001)]),/subject_id.*ambiguous/,'Reproduce production failure with the real subject_id column')
- const migration=originalMigration+'\n'+fs.readFileSync('supabase/migrations/101_personal_academic_subject_lookup.sql','utf8')
+ const migration=originalMigration+'\n'+fs.readFileSync('supabase/migrations/101_personal_academic_subject_lookup.sql','utf8')+'\n'+fs.readFileSync('supabase/migrations/120_personal_workspace_subject_access.sql','utf8')
  await db.exec(migration);await db.exec(migration)
  for(const school of [1,2,3]){
   const key=id(school*1000+1+20000)
@@ -43,7 +43,8 @@ const id=n=>`87000000-0000-4000-8000-${String(n).padStart(12,'0')}`
   await q('update score_configs set value=70 where class_subject_id=$1',[key])
   assert.equal((await q('select value from score_configs where class_subject_id=$1',[key])).rows[0].value,70)
  }
- await assert.rejects(q('insert into score_configs(class_subject_id,value)values($1,1)',[id(21005)]),/รายวิชา/,'Pro still cannot configure another teacher’s subject')
+ await q('insert into score_configs(class_subject_id,value)values($1,50)',[id(21005)])
+ assert.equal((await q('select value from score_configs where class_subject_id=$1',[id(21005)])).rows[0].value,50,'Pro owner can configure any subject in their own workspace rooms (including timetable teachers)')
  const selected=async school=>(await q('select classroom_id from personal_homeroom_rooms where school_id=$1 order by classroom_id',[id(school)])).rows.map(r=>r.classroom_id)
  const set=(s,owner,year,rooms)=>q('select set_personal_homeroom_rooms($1,$2,$3,$4::uuid[])',[id(s),id(owner),id(year),rooms.map(id)])
  assert.deepEqual(await selected(1),[id(1001)]);assert.deepEqual(await selected(2),[id(2001)])
@@ -64,7 +65,7 @@ const id=n=>`87000000-0000-4000-8000-${String(n).padStart(12,'0')}`
  await saveAttendance(3,5)
  await assert.rejects(saveAttendance(4,1),/สมาชิก/)
  await q('insert into scores(class_subject_id,student_id,term,value)values($1,$2,1,80)',[id(21001),id(11001)])
- await assert.rejects(q('insert into scores(class_subject_id,student_id,term,value)values($1,$2,1,80)',[id(21005),id(11005)]),/รายวิชา/)
+ await q('insert into scores(class_subject_id,student_id,term,value)values($1,$2,1,85)',[id(21005),id(11005)])
  await assert.rejects(q('insert into scores(class_subject_id,student_id,term,value)values($1,$2,1,80)',[id(21001),id(11002)]),/นักเรียน/)
  await assert.rejects(q('insert into daily_attendance(student_id,classroom_id,value)values($1,$2,1)',[id(11002),id(1001)]),/นักเรียน/)
  await assert.rejects(q('update daily_attendance set student_id=$1,classroom_id=$2 where classroom_id=$3',[id(11001),id(1001),id(1005)]),/ประจำชั้น/,'Cannot move an unauthorized old row into a selected room')

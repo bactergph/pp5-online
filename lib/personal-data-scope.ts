@@ -31,10 +31,8 @@ export async function personalDefaultTeacherId(access:Access):Promise<string|nul
   return scope?access.userId:null
 }
 const SCHOOL_MANAGER_ROLES=new Set(['admin','district','academic_head','deputy_principal'])
-/** ครู และบัญชีส่วนตัว (Pro / Pro Plus) เห็นและบันทึกเฉพาะวิชาที่ตนสอน · ผู้ดูแลแพ็กเกจโรงเรียนเห็นทุกวิชา */
+/** ครูในแพ็กเกจโรงเรียนเห็นเฉพาะวิชาที่ตนสอน · ผู้ดูแลโรงเรียนและเจ้าของบัญชี Pro/Pro Plus จัดการได้ทุกวิชาในห้องของตน */
 export async function limitsToOwnSubjects(access:Access){
-  if(access.role==='district')return false
-  if(await isPersonalSubjectAccess(access))return true
   if(SCHOOL_MANAGER_ROLES.has(access.role))return false
   return access.role==='teacher'
 }

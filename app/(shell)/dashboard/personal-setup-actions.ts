@@ -24,6 +24,7 @@ export type PersonalQuickStartData = {
   rooms: Array<{ id: string; level: string; room: number }>
   selectedHomeroomIds: string[]
   studentCount: number
+  totalSubjectCount: number
   mySubjectCount: number
   claimableSubjectCount: number
   steps: {
@@ -78,6 +79,7 @@ export async function fetchPersonalQuickStart(): Promise<PersonalQuickStartData 
   )
 
   let studentCount = 0
+  let totalSubjectCount = 0
   let mySubjectCount = 0
   let claimableSubjectCount = 0
   if (activeRoomIds.length > 0) {
@@ -86,6 +88,7 @@ export async function fetchPersonalQuickStart(): Promise<PersonalQuickStartData 
       db.from('class_subjects').select('id, teacher_id').in('classroom_id', activeRoomIds),
     ])
     studentCount = studentsRes.count ?? 0
+    totalSubjectCount = (csRes.data || []).length
     for (const row of csRes.data || []) {
       if (row.teacher_id === session.userId) mySubjectCount++
       else if (!row.teacher_id || duplicateOwnerIds.has(String(row.teacher_id))) claimableSubjectCount++
@@ -97,7 +100,7 @@ export async function fetchPersonalQuickStart(): Promise<PersonalQuickStartData 
     (school.director_name?.trim() || school.director_user_id || school.academic_head_name?.trim() || school.academic_head_user_id)
   )
   const roomsDone = activeRooms.length > 0 && selectedHomeroomIds.length > 0
-  const subjectsDone = mySubjectCount > 0
+  const subjectsDone = totalSubjectCount > 0
 
   return {
     planLabel: membershipLabel(scope.membership),
@@ -114,6 +117,7 @@ export async function fetchPersonalQuickStart(): Promise<PersonalQuickStartData 
     rooms: activeRooms.map(r => ({ id: r.id, level: r.level, room: r.room })),
     selectedHomeroomIds,
     studentCount,
+    totalSubjectCount,
     mySubjectCount,
     claimableSubjectCount,
     steps: {

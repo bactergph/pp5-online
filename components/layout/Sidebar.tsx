@@ -529,20 +529,33 @@ export default function Sidebar({
   }, [])
 
 
+  const isPersonalPaid = Boolean(membership && membership.kind === 'individual' && membership.plan !== 'free')
+  const personalHiddenPaths = new Set(['/documents/sign', '/classroom-admin/sign', '/sign/pp5', '/sign/pp6', '/sign/classroom-admin', '/approved-documents'])
+  const adaptForPersonal = (nodes: Child[]): Child[] => nodes.flatMap(node => {
+    if (node.href && personalHiddenPaths.has(node.href)) return []
+    const label = node.href === '/settings/users' ? 'รายชื่อครูในตารางสอน' : node.label
+    if (node.children) {
+      const children = adaptForPersonal(node.children)
+      return children.length ? [{ ...node, label, children }] : []
+    }
+    return [{ ...node, label }]
+  })
+
   const sections = buildNav(navRole, isHomeroom).map(section => {
     const showHomeroom = ['admin', 'academic_head', 'deputy_principal', 'principal', 'teacher'].includes(navRole)
     const sourceItems = showHomeroom && section.items.some(item => item.href === '/dashboard') ? [...section.items, HOMEROOM_MENU] : section.items
     const byEducation = filterSchoolMenu(sourceItems, educationType)
+    const scopedItems = isPersonalPaid ? adaptForPersonal(byEducation) as NavItem[] : byEducation
     const secondaryPaths: Record<string, string> = { '/scores': '/scores/secondary', '/attendance/hourly': '/attendance/secondary', '/reports/pp5': '/reports/secondary/pp5', '/reports/pp6': '/reports/secondary/pp6', '/evaluation/activities': '/evaluation/secondary/activities', '/evaluation/character': '/evaluation/secondary/character', '/evaluation/reading': '/evaluation/secondary/reading', '/evaluation/competency': '/evaluation/secondary/competency' }
     const collect = (nodes: Child[]): Child[] => nodes.flatMap(node => node.children ? collect(node.children) : node.href && secondaryPaths[node.href] ? [{ ...node, href: secondaryPaths[node.href] }] : [])
-    const secondaryChildren = collect(byEducation)
+    const secondaryChildren = collect(scopedItems)
     if (secondaryChildren.some(child => child.href === '/scores/secondary') && !secondaryChildren.some(child => child.href === '/attendance/secondary')) secondaryChildren.splice(1, 0, { href: '/attendance/secondary', label: 'เช็กชื่อรายวิชา', icon: ic(I.clock) })
     const secondaryMenu: NavItem = { href: secondaryChildren[0]?.href || '/scores/secondary', label: 'งานวัดผลมัธยม', icon: ic(I.book), children: secondaryChildren }
     const items = section.label === 'วัดและประเมินผล' && secondaryChildren.length
       ? educationType === 'secondary'
-        ? [secondaryMenu, ...byEducation.filter(item => !collect([item]).length)]
-        : [...byEducation, secondaryMenu]
-      : byEducation
+        ? [secondaryMenu, ...scopedItems.filter(item => !collect([item]).length)]
+        : [...scopedItems, secondaryMenu]
+      : scopedItems
     const icon = section.label?.includes('ตั้งค่า') ? ic(SETTINGS_ICON)
       : section.label === 'วัดและประเมินผล' ? ic(I.book)
       : section.label?.includes('ตาราง') ? ic(I.calendar)

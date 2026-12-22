@@ -43,7 +43,7 @@ export default function ScoreConfigPage() {
 
   const subjectMap = Object.fromEntries(subjects.map(s => [s.id, s]))
   const classroomScopeNote = isPersonal
-    ? 'แสดงเฉพาะห้องที่มีรายวิชาที่คุณสอน'
+    ? 'โหมดสมาชิกส่วนตัว · ปรับอัตราส่วนได้ทุกวิชาในห้องของคุณ'
     : userRole === 'teacher'
       ? 'แสดงเฉพาะห้องที่คุณได้รับมอบหมายสอน'
       : userRole === 'academic_head' || userRole === 'deputy_principal'
@@ -53,11 +53,9 @@ export default function ScoreConfigPage() {
           : userRole === 'district'
             ? 'แสดงทุกห้อง · ปรับอัตราส่วนได้ทุกวิชา'
             : ''
-  const subjectScopeNote = isPersonal
-    ? 'สมาชิกส่วนตัวปรับอัตราส่วนได้เฉพาะรายวิชาที่บัญชีหลักของคุณเป็นผู้สอน'
-    : userRole === 'teacher'
-      ? 'ปรับได้เฉพาะวิชาที่คุณสอนในห้องนี้'
-      : ''
+  const subjectScopeNote = !isPersonal && userRole === 'teacher'
+    ? 'ปรับได้เฉพาะวิชาที่คุณสอนในห้องนี้'
+    : ''
 
   async function loadClassrooms(yearId: string, preferClassroomId?: string | null) {
     const cs = await fetchScoreClassroomsLite(yearId) as Classroom[]
@@ -259,17 +257,12 @@ export default function ScoreConfigPage() {
           {classrooms.length === 0 ? (
             <div className="alert alert-error" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
               <span>
-                {isPersonal
-                  ? 'ยังไม่มีห้องที่มีรายวิชาที่บัญชีหลักของคุณเป็นผู้สอน — เพิ่มรายวิชาเข้าห้อง (ผูกเป็นของคุณอัตโนมัติ) หรือตรวจสอบผู้สอนในหน้าจัดครูเข้าสอน'
-                  : userRole === 'teacher'
-                    ? 'ยังไม่มีห้องที่คุณได้รับมอบหมายสอนในปีนี้ — ตรวจสอบที่เมนู "จัดครูเข้าสอน"'
-                    : 'ยังไม่มีชั้นเรียนในปีนี้ — ไปเพิ่มที่เมนู "ชั้นเรียน" ก่อน'}
+                {!isPersonal && userRole === 'teacher'
+                  ? 'ยังไม่มีห้องที่คุณได้รับมอบหมายสอนในปีนี้ — ตรวจสอบที่เมนู "จัดครูเข้าสอน"'
+                  : 'ยังไม่มีชั้นเรียนในปีนี้ — ไปเพิ่มที่เมนู "ชั้นเรียน" ก่อน'}
               </span>
               {isPersonal && (
-                <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Link href={withSchoolPrefix(schoolCode, '/settings/subjects')} className="btn btn-primary" style={{ fontSize: 13 }}>เพิ่มวิชาเข้าห้อง</Link>
-                  <Link href={withSchoolPrefix(schoolCode, '/settings/class-subjects')} className="btn btn-secondary" style={{ fontSize: 13 }}>จัดครูเข้าสอน</Link>
-                </span>
+                <Link href={withSchoolPrefix(schoolCode, '/classrooms')} className="btn btn-primary" style={{ fontSize: 13 }}>ไปตั้งค่าชั้นเรียน</Link>
               )}
             </div>
           ) : !ready ? (
@@ -277,15 +270,13 @@ export default function ScoreConfigPage() {
           ) : items.length === 0 ? (
             <div className="alert alert-error" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
               <span>
-                {isPersonal
-                  ? 'ยังไม่มีวิชาที่คุณเป็นผู้สอนในห้องนี้ — เพิ่มวิชาเข้าห้องหรือเปลี่ยนครูผู้สอนเป็นบัญชีหลักของคุณ'
-                  : userRole === 'teacher'
-                    ? 'ไม่มีวิชาที่คุณสอนในห้องนี้ — ตรวจสอบการมอบหมายที่เมนู "จัดครูเข้าสอน"'
-                    : 'ไม่มีวิชาให้ตั้งอัตราส่วนในห้องนี้ (ยังไม่เปิดสอน)'}
+                {!isPersonal && userRole === 'teacher'
+                  ? 'ไม่มีวิชาที่คุณสอนในห้องนี้ — ตรวจสอบการมอบหมายที่เมนู "จัดครูเข้าสอน"'
+                  : 'ยังไม่มีวิชาในห้องนี้ — ไปเพิ่มรายวิชาเข้าห้องก่อนจึงจะกำหนดอัตราส่วนได้'}
               </span>
               {isPersonal && (
-                <Link href={withSchoolPrefix(schoolCode, `/settings/class-subjects?year=${selectedYear}&classroom=${selectedClass}&term=${term}`)} className="btn btn-secondary" style={{ fontSize: 13 }}>
-                  ไปหน้าจัดครูเข้าสอน
+                <Link href={withSchoolPrefix(schoolCode, '/settings/subjects')} className="btn btn-primary" style={{ fontSize: 13 }}>
+                  เพิ่มรายวิชาเข้าห้อง
                 </Link>
               )}
             </div>

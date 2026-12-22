@@ -25,7 +25,8 @@ const scope=load('lib/personal-data-scope.ts',deps),api=load('app/(shell)/classr
  plan={kind:'individual',plan:'free'};await assert.rejects(scope.personalHomeroomIds(session),/สมาชิกฟรี/)
  assert.equal(await scope.personalHomeroomIds({...session,role:'district'}),null)
  plan={kind:'individual',plan:'pro_plus'}
- assert.equal(await scope.limitsToOwnSubjects(session),true,'Personal owner is scoped to own subjects matching DB trigger')
+ assert.equal(await scope.limitsToOwnSubjects(session),false,'Personal Pro/Pro Plus owner can manage all subjects in their workspace rooms')
+ assert.equal(await scope.limitsToOwnSubjects({...session,role:'teacher'}),true,'Multi-user School teachers remain limited to own subjects')
  assert.equal(await scope.personalDefaultTeacherId(session),'owner','Personal workspace auto-assigns owner as default teacher')
  assert.equal(await scope.limitsToOwnSubjects({...session,role:'district'}),false)
  const plusSettings=await api.fetchPersonalHomeroomSettings()

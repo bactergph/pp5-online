@@ -303,7 +303,7 @@ export default function UsersPage() {
       {schoolId && (
         isPersonal ? (
           <div className="control-card" style={{ background: '#F0FDF4', borderColor: '#BBF7D0', color: '#166534', fontSize: '13.5px', lineHeight: 1.6 }}>
-            <b>โหมดสมาชิกส่วนตัว (ใช้งาน 1 บัญชี)</b> — บัญชีของคุณมีชื่อเป็น <b>บัญชีหลัก</b> อยู่แล้ว ไม่ต้องเพิ่มชื่อตัวเองซ้ำ · หน้านี้ใช้เพิ่มชื่อผู้บริหาร (สำหรับลงนาม ปพ.5 / ปพ.6) หรือรายชื่อครูท่านอื่น (สำหรับจัดตารางสอน) โดยไม่ต้องกรอกชื่อผู้ใช้และรหัสผ่าน
+            <b>รายชื่อครูสำหรับจัดตารางสอน (โหมดสมาชิกส่วนตัว · 1 บัญชี)</b> — แพ็กเกจส่วนตัวไม่สามารถสร้างรหัสเข้าสู่ระบบให้ครูท่านอื่นได้ · หน้านี้ใช้เพิ่มเฉพาะรายชื่อครูสำหรับจัดตารางเรียน/ตารางสอน (หรือชื่อผู้บริหารสำหรับลงนามเอกสาร) เท่านั้น และไม่มีผลกับสิทธิ์การบันทึกคะแนนของคุณ
           </div>
         ) : (
         <div className="control-card action-bar" style={{ justifyContent: 'flex-start' }}>
@@ -334,9 +334,15 @@ export default function UsersPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'flex-start', marginBottom: 18 }}>
               <div>
                 <div className="section-title" style={{ marginBottom: 4 }}>
-                  {editUser?.id ? 'แก้ไขข้อมูลบุคลากร' : 'เพิ่มบุคลากรใหม่'}
+                  {editUser?.id
+                    ? (isPersonal ? 'แก้ไขรายชื่อครู / ผู้ลงนาม' : 'แก้ไขข้อมูลบุคลากร')
+                    : (isPersonal ? 'เพิ่มรายชื่อครูสำหรับจัดตารางสอน' : 'เพิ่มบุคลากรใหม่')}
                 </div>
-                <p style={{ margin: 0, color: 'var(--text-3)', fontSize: 13 }}>กำหนดข้อมูลบุคลากร บทบาท ลายเซ็น และสิทธิ์ครูประจำชั้น — รอง ผอ. ใช้บทบาท &quot;รองผู้อำนวยการ&quot; (สิทธิ์เท่าหัวหน้าวิชาการ)</p>
+                <p style={{ margin: 0, color: 'var(--text-3)', fontSize: 13 }}>
+                  {isPersonal
+                    ? 'เพิ่มเฉพาะรายชื่อสำหรับจัดตารางสอนหรือลงนามเอกสาร (ไม่มีรหัสเข้าสู่ระบบ)'
+                    : 'กำหนดข้อมูลบุคลากร บทบาท ลายเซ็น และสิทธิ์ครูประจำชั้น — รอง ผอ. ใช้บทบาท "รองผู้อำนวยการ" (สิทธิ์เท่าหัวหน้าวิชาการ)'}
+                </p>
               </div>
               <button type="button" onClick={() => setShowForm(false)} disabled={saving} className="btn btn-ghost" style={{ padding: '7px 10px' }}>
                 ปิด
@@ -475,9 +481,9 @@ export default function UsersPage() {
             }}>
             <FiDownload aria-hidden="true" /> บันทึก PDF ({filtered.length} คน)
           </button>
-        {canManage && <><button onClick={()=>setTableMode(true)} className="btn btn-secondary">เพิ่ม / แก้ไขแบบตาราง</button><button onClick={openAdd} className="btn btn-primary" style={{ flexShrink: 0 }}>
+        {canManage && <><button onClick={()=>setTableMode(true)} className="btn btn-secondary">{isPersonal ? 'เพิ่ม / แก้ไขแบบตาราง' : 'เพิ่ม / แก้ไขแบบตาราง'}</button><button onClick={openAdd} className="btn btn-primary" style={{ flexShrink: 0 }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }}><path d="M12 5v14M5 12h14"/></svg>
-          เพิ่มบุคลากร
+          {isPersonal ? 'เพิ่มรายชื่อครูในตาราง' : 'เพิ่มบุคลากร'}
         </button></>}
         </div>
       </div>
@@ -535,7 +541,7 @@ export default function UsersPage() {
                       background: user.is_active ? '#D1FAE5' : isPersonal && user.email?.startsWith('pending-') ? '#F1F5F9' : '#FEE2E2',
                       color: user.is_active ? '#065F46' : isPersonal && user.email?.startsWith('pending-') ? '#475569' : '#991B1B',
                     }}>
-                      {user.email?.startsWith('pending-') ? (isPersonal ? 'รายชื่อในระบบ' : 'ยังไม่เปิดบัญชี') : user.is_active ? 'ใช้งาน' : 'รออนุมัติ'}
+                      {user.email?.startsWith('pending-') ? (isPersonal ? 'รายชื่อจัดตาราง' : 'ยังไม่เปิดบัญชี') : user.is_active ? 'ใช้งาน' : 'รออนุมัติ'}
                     </span>
                   </td>
                   {canManage && <td>

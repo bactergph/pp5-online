@@ -278,21 +278,21 @@ export default function PersonalQuickStart({ schoolCode }: { schoolCode: string 
           {activeStep === 3 && (
             <div style={{ background: '#FFFFFF', borderRadius: 12, padding: 16, border: '1px solid #E2E8F0' }}>
               <p style={{ margin: '0 0 10px', fontSize: 13, color: '#475569' }}>
-                รายวิชาที่เพิ่มในโหมดส่วนตัวจะผูกชื่อคุณเป็นผู้สอนให้อัตโนมัติ · ตอนนี้มี <b>{data.mySubjectCount} วิชา</b> ที่ผูกกับบัญชีหลักของคุณพร้อมบันทึกคะแนนแล้ว
+                โหมดสมาชิกส่วนตัวสามารถตั้งสัดส่วนและบันทึกคะแนนได้ทุกวิชาในห้องของคุณทันที · ตอนนี้มี <b>{data.totalSubjectCount} รายวิชา</b> ในปีการศึกษาปัจจุบัน
               </p>
               {data.claimableSubjectCount > 0 && (
-                <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 10, background: '#FEF3C7', border: '1px solid #F59E0B', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 13, color: '#92400E', fontWeight: 600 }}>
-                    พบ {data.claimableSubjectCount} วิชาที่ยังไม่มีผู้สอน หรือผูกอยู่กับรายชื่อซ้ำที่ไม่ได้เป็นบัญชีหลัก
+                <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 10, background: '#F0FDF4', border: '1px solid #86EFAC', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13, color: '#166534', fontWeight: 600 }}>
+                    มี {data.claimableSubjectCount} วิชาที่ยังไม่ได้ระบุชื่อบัญชีหลักของคุณเป็นชื่อครูผู้สอนบนเอกสาร ปพ.5
                   </span>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleClaimSubjects()}
-                    className="btn btn-primary"
+                    className="btn btn-secondary"
                     style={{ fontSize: 13 }}
                   >
-                    {busy ? 'กำลังผูกวิชา...' : `ผูกทั้ง ${data.claimableSubjectCount} วิชามาเป็นของฉัน`}
+                    {busy ? 'กำลังอัปเดต...' : `ใส่ชื่อฉันในเอกสาร ปพ.5 (${data.claimableSubjectCount} วิชา)`}
                   </button>
                 </div>
               )}
