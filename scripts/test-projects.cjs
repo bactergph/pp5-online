@@ -27,6 +27,11 @@ function loadTs(file) {
 
 const projects = loadTs('lib/projects.ts')
 const docs = loadTs('lib/project-documents.ts')
+const schoolPath = loadTs('lib/school-path.ts')
+
+// 0. Reserved route guard (must never be treated as a school code)
+assert.equal(schoolPath.isReservedSchoolPathSegment('projects'), true)
+assert.equal(schoolPath.isSchoolCodeSegment('projects'), false)
 
 // 1. Line amount calculation
 assert.deepEqual(
