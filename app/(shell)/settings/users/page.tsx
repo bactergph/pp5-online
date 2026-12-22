@@ -65,10 +65,13 @@ export default function UsersPage() {
   const [schoolCode, setSchoolCode] = useState<string | null>(null)
   const [canManage, setCanManage] = useState(false)
   const [viewerRole, setViewerRole] = useState<string | null>(null)
+  const [isPersonal, setIsPersonal] = useState(false)
+  const [ownerId, setOwnerId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null)
   const [selectedRole, setSelectedRole] = useState('teacher')
   const [position, setPosition] = useState('')
+  const [fullNameInput, setFullNameInput] = useState('')
 
   // reset password state
   const [resetTarget, setResetTarget] = useState<{ id: string; name: string } | null>(null)
@@ -83,12 +86,14 @@ export default function UsersPage() {
 
   async function loadUsers(showLoading = true) {
     if (showLoading) setLoading(true)
-    const { schoolId: sid, schoolName, code, users: data, canManage: manage, viewerRole: role } = await fetchSchoolUsers()
+    const { schoolId: sid, schoolName, code, users: data, canManage: manage, viewerRole: role, isPersonal: personal, ownerId: owner } = await fetchSchoolUsers()
     setSchoolName(schoolName)
     setSchoolId(sid)
     setSchoolCode(code)
     setCanManage(manage)
     setViewerRole(role)
+    setIsPersonal(Boolean(personal))
+    setOwnerId(owner || null)
     setUsers(data)
     setLoading(false)
   }
@@ -105,6 +110,7 @@ export default function UsersPage() {
     setSignatureUrl(null)
     setSelectedRole('')
     setPosition('')
+    setFullNameInput('')
     setShowForm(true)
   }
 
@@ -114,6 +120,7 @@ export default function UsersPage() {
     setSignatureUrl(user.signature_url || null)
     setSelectedRole(user.role)
     setPosition(user.position || '')
+    setFullNameInput(user.full_name || '')
     setShowForm(true)
   }
 
@@ -294,6 +301,11 @@ export default function UsersPage() {
       )}
 
       {schoolId && (
+        isPersonal ? (
+          <div className="control-card" style={{ background: '#F0FDF4', borderColor: '#BBF7D0', color: '#166534', fontSize: '13.5px', lineHeight: 1.6 }}>
+            <b>โหมดสมาชิกส่วนตัว (ใช้งาน 1 บัญชี)</b> — บัญชีของคุณมีชื่อเป็น <b>บัญชีหลัก</b> อยู่แล้ว ไม่ต้องเพิ่มชื่อตัวเองซ้ำ · หน้านี้ใช้เพิ่มชื่อผู้บริหาร (สำหรับลงนาม ปพ.5 / ปพ.6) หรือรายชื่อครูท่านอื่น (สำหรับจัดตารางสอน) โดยไม่ต้องกรอกชื่อผู้ใช้และรหัสผ่าน
+          </div>
+        ) : (
         <div className="control-card action-bar" style={{ justifyContent: 'flex-start' }}>
           {schoolCode ? (
             <>
@@ -311,6 +323,7 @@ export default function UsersPage() {
             <span style={{ fontSize: '13px', color: '#92400E' }}>⚠️ ยังไม่ได้ตั้ง &quot;รหัสโรงเรียน&quot; — ไปตั้งที่เมนู <b>ตั้งค่าระบบ → ข้อมูลโรงเรียน</b> เพื่อสร้างลิงก์ให้ครูเข้า/สมัคร</span>
           )}
         </div>
+        )
       )}
 
       <AlertModal />
@@ -338,15 +351,27 @@ export default function UsersPage() {
               </div>
               <div>
                 <label className="form-label">ชื่อ-นามสกุล *</label>
-                <input name="full_name" defaultValue={editUser?.full_name} className="form-input" required placeholder="สมชาย ใจดี" />
+                <input
+                  name="full_name"
+                  value={fullNameInput}
+                  onChange={e => setFullNameInput(e.target.value)}
+                  className="form-input"
+                  required
+                  placeholder="สมชาย ใจดี"
+                />
+                {!editUser?.id && fullNameInput.trim() && users.some(u => u.role === 'admin' && u.is_active && u.full_name.trim().replace(/\s+/g, ' ').toLowerCase() === fullNameInput.trim().replace(/\s+/g, ' ').toLowerCase()) && (
+                  <p style={{ margin: '6px 0 0', fontSize: 12, color: '#B45309', lineHeight: 1.45 }}>
+                    ชื่อนี้มีอยู่แล้วในบัญชีหลัก (ผู้ดูแลโรงเรียน) ไม่ต้องเพิ่มซ้ำ — สามารถเลือกชื่อบัญชีหลักในหน้าจัดครูเข้าสอนได้เลย
+                  </p>
+                )}
               </div>
-              {!editUser?.id && (
+              {!editUser?.id && !isPersonal && (
                 <div>
                   <label className="form-label">ชื่อผู้ใช้ (กำหนดภายหลังได้)</label>
                   <input name="username" className="form-input" placeholder="a-z 0-9 . _" pattern="[A-Za-z0-9._]+" />
                 </div>
               )}
-              {!editUser?.id && (
+              {!editUser?.id && !isPersonal && (
                 <div>
                   <label className="form-label">รหัสผ่าน (กำหนดภายหลังได้)</label>
                   <input name="password" type="password" className="form-input" minLength={6} placeholder="เว้นไว้ก่อน หรือกรอกอย่างน้อย 6 ตัวอักษร" />
@@ -420,7 +445,7 @@ export default function UsersPage() {
         </div>
       )}
 
-      {tableMode && canManage ? <StaffTableEditor users={users} onSaved={()=>loadUsers(false)} onClose={()=>setTableMode(false)} /> : <>
+      {tableMode && canManage ? <StaffTableEditor users={users} isPersonal={isPersonal} onSaved={()=>loadUsers(false)} onClose={()=>setTableMode(false)} /> : <>
       <div className="filter-bar control-card" style={{ justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <input
@@ -463,7 +488,7 @@ export default function UsersPage() {
             <tr>
               <th>ที่</th>
               <th>ชื่อ-นามสกุล</th>
-              <th>ชื่อผู้ใช้</th>
+              {!isPersonal && <th>ชื่อผู้ใช้</th>}
               <th>ตำแหน่ง</th>
               <th>บทบาท</th>
               <th>สถานะ</th>
@@ -472,24 +497,32 @@ export default function UsersPage() {
           </thead>
           <tbody>
             {filtered.length === 0 ? (
-              <tr><td colSpan={canManage ? 7 : 6} style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 0' }}>ยังไม่มีข้อมูลบุคลากร</td></tr>
+              <tr><td colSpan={(canManage ? 7 : 6) - (isPersonal ? 1 : 0)} style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 0' }}>ยังไม่มีข้อมูลบุคลากร</td></tr>
             ) : filtered.map((user, i) => {
               const badge = ROLE_BADGE[user.role] || { bg: '#F3F4F6', color: '#6B7280' }
               const canManageAccount = viewerRole==='district' || ['teacher','academic_head','deputy_principal','principal'].includes(user.role)
               const group = staffGroup(user)
               const showGroup = i === 0 || staffGroup(filtered[i - 1]) !== group
+              const isOwner = Boolean(ownerId && user.id === ownerId)
               return (
                 <Fragment key={user.id}>
-                {showGroup && <tr><td colSpan={canManage ? 7 : 6} style={{ background: '#f3f7ff', color: '#17469f', fontWeight: 800 }}>{group}</td></tr>}
+                {showGroup && <tr><td colSpan={(canManage ? 7 : 6) - (isPersonal ? 1 : 0)} style={{ background: '#f3f7ff', color: '#17469f', fontWeight: 800 }}>{group}</td></tr>}
                 <tr>
                   <td style={{ textAlign: 'center', color: 'var(--text-3)' }}>{i + 1}</td>
                   <td>
-                    <div style={{ fontWeight: 600, color: 'var(--text)' }}>{user.prefix} {user.full_name}</div>
+                    <div style={{ fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span>{user.prefix} {user.full_name}</span>
+                      {isOwner && (
+                        <span style={{ padding: '2px 8px', borderRadius: 100, fontSize: 11, fontWeight: 700, background: '#DCFCE7', color: '#166534' }}>
+                          บัญชีหลัก (คุณ)
+                        </span>
+                      )}
+                    </div>
                     {(user.homeroomRooms?.length || user.is_homeroom) && (
                       <span style={{ fontSize: '11px', color: '#DB2777', fontWeight: 600 }}>● {user.homeroomRooms?.length ? `ครูประจำชั้น ${user.homeroomRooms.join(', ')}` : 'ครูประจำชั้น · ยังไม่ระบุชั้น'}</span>
                     )}
                   </td>
-                  <td style={{ fontSize: '13px', color: 'var(--text-2)' }}>{user.username || <span style={{ color: 'var(--text-3)' }}>—</span>}</td>
+                  {!isPersonal && <td style={{ fontSize: '13px', color: 'var(--text-2)' }}>{user.username || <span style={{ color: 'var(--text-3)' }}>—</span>}</td>}
                   <td style={{ fontSize: '13px', color: 'var(--text-2)' }}>{user.position || '-'}</td>
                   <td>
                     <span style={{ padding: '3px 10px', borderRadius: '100px', fontSize: '12px', fontWeight: 600, background: badge.bg, color: badge.color }}>
@@ -499,22 +532,22 @@ export default function UsersPage() {
                   <td>
                     <span style={{
                       padding: '3px 10px', borderRadius: '100px', fontSize: '12px', fontWeight: 600,
-                      background: user.is_active ? '#D1FAE5' : '#FEE2E2',
-                      color: user.is_active ? '#065F46' : '#991B1B',
+                      background: user.is_active ? '#D1FAE5' : isPersonal && user.email?.startsWith('pending-') ? '#F1F5F9' : '#FEE2E2',
+                      color: user.is_active ? '#065F46' : isPersonal && user.email?.startsWith('pending-') ? '#475569' : '#991B1B',
                     }}>
-                      {user.email?.startsWith('pending-') ? 'ยังไม่เปิดบัญชี' : user.is_active ? 'ใช้งาน' : 'รออนุมัติ'}
+                      {user.email?.startsWith('pending-') ? (isPersonal ? 'รายชื่อในระบบ' : 'ยังไม่เปิดบัญชี') : user.is_active ? 'ใช้งาน' : 'รออนุมัติ'}
                     </span>
                   </td>
                   {canManage && <td>
                     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                       <button onClick={() => openEdit(user)} style={{ fontSize: '13px', color: 'var(--primary)', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>แก้ไข</button>
-                      {canManageAccount && !user.email?.startsWith('pending-') && <button onClick={() => { setResetTarget({ id: user.id, name: `${user.prefix} ${user.full_name}` }); setResetMsg(null) }}
+                      {!isPersonal && canManageAccount && !user.email?.startsWith('pending-') && <button onClick={() => { setResetTarget({ id: user.id, name: `${user.prefix} ${user.full_name}` }); setResetMsg(null) }}
                         style={{ fontSize: '13px', color: '#C49212', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                         รีเซ็ตรหัสผ่าน
                       </button>}
-                      {user.email?.startsWith('pending-') ? <button onClick={()=>setTableMode(true)} className="text-sm text-amber-800">กำหนดบัญชี / บทบาท</button> : canManageAccount && <button onClick={() => handleToggleActive(user)} style={{ fontSize: '13px', color: user.is_active ? '#D97706' : '#059669', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                      {!isPersonal && (user.email?.startsWith('pending-') ? <button onClick={()=>setTableMode(true)} className="text-sm text-amber-800">กำหนดบัญชี / บทบาท</button> : canManageAccount && <button onClick={() => handleToggleActive(user)} style={{ fontSize: '13px', color: user.is_active ? '#D97706' : '#059669', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
                         {user.is_active ? 'ระงับ' : 'อนุมัติ'}
-                      </button>}
+                      </button>)}
                       {canDeleteUser(user) && (
                         <button
                           onClick={() => setDeleteTarget({ id: user.id, name: `${user.prefix} ${user.full_name}` })}

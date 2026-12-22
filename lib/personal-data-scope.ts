@@ -25,11 +25,18 @@ export async function personalScope(access:Access){
   return readPersonalDataScope(access.schoolId,access.userId)
 }
 export async function isPersonalSubjectAccess(access:Access){return (await personalScope(access))!==null}
+/** สำหรับบัญชีส่วนตัว (Pro / Pro Plus) คืน userId ของเจ้าของบัญชีเพื่อผูกเป็นผู้สอนอัตโนมัติ */
+export async function personalDefaultTeacherId(access:Access):Promise<string|null>{
+  const scope=await personalScope(access)
+  return scope?access.userId:null
+}
 const SCHOOL_MANAGER_ROLES=new Set(['admin','district','academic_head','deputy_principal'])
-/** ครู และบัญชีส่วนตัวที่ไม่ได้เป็นผู้ดูแลโรงเรียน เห็นเฉพาะวิชาที่ตนสอน */
+/** ครู และบัญชีส่วนตัว (Pro / Pro Plus) เห็นและบันทึกเฉพาะวิชาที่ตนสอน · ผู้ดูแลแพ็กเกจโรงเรียนเห็นทุกวิชา */
 export async function limitsToOwnSubjects(access:Access){
+  if(access.role==='district')return false
+  if(await isPersonalSubjectAccess(access))return true
   if(SCHOOL_MANAGER_ROLES.has(access.role))return false
-  return access.role==='teacher'||await isPersonalSubjectAccess(access)
+  return access.role==='teacher'
 }
 export async function personalHomeroomIds(access:Access,yearId?:string):Promise<string[]|null>{
   const scope=await personalScope(access)

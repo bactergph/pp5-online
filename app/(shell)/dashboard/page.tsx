@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { verifySession } from '@/lib/dal'
 import { isAcademicHeadRole } from '@/lib/roles'
+import PersonalQuickStart from '@/components/dashboard/PersonalQuickStart'
 
 export const dynamic = 'force-dynamic'
 
@@ -78,8 +79,15 @@ export default async function DashboardPage() {
       if (!gate.complete) redirect(onboardingUrl(gate.step))
     }
   }
-  const effectiveRole = s.isHomeroom ? 'homeroom' : s.role
   const isDistrict = s.role === 'district'
+  let isPersonal = false
+  if (!isDistrict && s.schoolId) {
+    const { readMembership } = await import('@/lib/member-plan')
+    const { isFreeMembership } = await import('@/lib/membership')
+    const membership = await readMembership(s.schoolId)
+    isPersonal = membership.kind === 'individual' && !isFreeMembership(membership)
+  }
+  const effectiveRole = isPersonal ? 'personal' : s.isHomeroom ? 'homeroom' : s.role
   const districtStats = isDistrict ? await getDistrictStats() : null
   const school = !isDistrict && s.schoolId ? await getSchoolContext(s.schoolId) : null
   const schoolStats = !isDistrict && s.schoolId ? await getSchoolStats(s.schoolId) : null
@@ -151,6 +159,8 @@ export default async function DashboardPage() {
           {isDistrict ? 'จัดการสมาชิกโรงเรียน' : primary.label}
         </a>
       </section>
+
+      {isPersonal && <PersonalQuickStart schoolCode={school?.code || null} />}
 
       {queues.length > 0 ? (
         <section className="data-card" style={{ padding: '8px 20px 16px' }}>
@@ -227,6 +237,8 @@ function getQuickLinks(role: string): QL[] {
     users:      { href: '/settings/users',            icon: <UserIcon/>,  label: 'จัดการชื่อผู้ใช้งาน',     desc: 'เพิ่ม แก้ไข ครูและบัญชีผู้ใช้งาน',        color: '#0891B2', bg: '#ECFEFF' },
     classrooms: { href: '/classrooms',                icon: <GridIcon/>,  label: 'ชั้นเรียน',              desc: 'จัดการห้องเรียน ครูประจำชั้น',            color: '#059669', bg: '#ECFDF5' },
     scores:     { href: '/scores',                    icon: <EditIcon/>,  label: 'บันทึกคะแนน',            desc: 'กรอกคะแนนระหว่างเรียน กลางภาค ปลายภาค', color: '#D97706', bg: '#FFFBEB' },
+    score_cfg:  { href: '/score-config',              icon: <EditIcon/>,  label: 'กำหนดสัดส่วนคะแนน',      desc: 'ตั้งหน่วยการเรียนรู้ กลางภาค และปลายภาคของวิชาที่สอน', color: '#059669', bg: '#ECFDF5' },
+    my_subj:    { href: '/settings/subjects',         icon: <BookIcon/>,  label: 'รายวิชาที่สอน',          desc: 'เพิ่มรายวิชาเข้าห้อง (ผูกชื่อคุณเป็นผู้สอนอัตโนมัติ)', color: '#0891B2', bg: '#ECFEFF' },
     attendance: { href: '/attendance/hourly',         icon: <ClockIcon/>, label: 'เช็คเวลาเรียนรายวิชา',   desc: 'เช็คชื่อตามคาบสอน สำหรับ ปพ.5',          color: '#C49212', bg: '#F5F3FF' },
     admin_att:  { href: '/classroom-admin',           icon: <DocIcon/>,   label: 'ธุรการชั้นเรียน',        desc: 'เวลาเรียน น้ำหนัก/ส่วนสูง ตรวจสุขภาพ',  color: '#DB2777', bg: '#FDF2F8' },
     students:   { href: '/students',                  icon: <UserIcon/>,  label: 'ข้อมูลนักเรียน',         desc: 'ทะเบียนนักเรียนในห้องเรียน',             color: '#059669', bg: '#ECFDF5' },
@@ -246,6 +258,8 @@ function getQuickLinks(role: string): QL[] {
       return [all.admins, all.schools, all.subjects, all.d_export]
     case 'admin':
       return [all.schedules, all.school, all.users, all.classrooms, all.eval_sum, all.export_pp]
+    case 'personal':
+      return [all.scores, all.score_cfg, all.attendance, all.admin_att, all.classrooms, all.my_subj, all.export_pp, all.report_st, all.schedules]
     case 'principal':
       return [all.classrooms, all.sign, all.eval_sum, all.timetable, all.rpt_indiv]
     case 'academic_head':
@@ -264,6 +278,7 @@ function roleLead(role: string) {
   const map: Record<string, string> = {
     district: 'ดูแลสมาชิกโรงเรียน เปิดปิดบัญชี และลิงก์เข้าใช้งาน',
     admin: 'จัดตาราง ตั้งค่าโรงเรียน และดูแลบัญชีผู้ใช้',
+    personal: 'โหมดครูส่วนตัว — บันทึกคะแนน เช็กชื่อ งานประจำชั้น และพิมพ์ ปพ.5 / ปพ.6 ได้จากหน้านี้',
     principal: 'ลงนามเอกสารที่ถึงคิว และดูภาพรวมห้องเรียน',
     deputy_principal: 'จัดตาราง มอบหมายครู และลงนามวิชาการ',
     academic_head: 'จัดตาราง มอบหมายครู และลงนามวิชาการ',
@@ -277,6 +292,7 @@ function workTitle(role: string) {
   const map: Record<string, string> = {
     district: 'งานดูแลสมาชิก',
     admin: 'งานผู้ดูแลโรงเรียน',
+    personal: 'งานครูประจำตัว (Pro)',
     principal: 'งานผู้อำนวยการ',
     deputy_principal: 'งานวิชาการ',
     academic_head: 'งานวิชาการ',

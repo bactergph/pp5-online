@@ -7,10 +7,11 @@ import {
   setClassSubjectTeacher,
 } from '../actions'
 import { isSecondaryClassLevel } from '@/lib/class-level'
+import { ROLE_LABELS } from '@/lib/roles'
 import { readContentUnitRows, readContentUnits, readScoreTerms, weeklyOfferingPeriods, type ContentUnit } from '@/lib/class-subject-offer'
 
 type Year = { id: string; year_be: number; is_active: boolean }
-type Teacher = { id: string; prefix: string; full_name: string }
+type Teacher = { id: string; prefix: string; full_name: string; role?: string; is_active?: boolean; is_owner?: boolean }
 type Subject = {
   id: string; code: string; name: string; short_name?: string | null
   subject_group: string; type: string; hours_per_year: number; credits: number; max_score: number
@@ -36,6 +37,7 @@ export default function ClassSubjectsPage() {
   const [loading, setLoading] = useState(true)
   const [roomDrafts,setRoomDrafts] = useState<Record<string,string>>({})
   const [teacherDrafts, setTeacherDrafts] = useState<Record<string, string>>({})
+  const [teacherIdDrafts, setTeacherIdDrafts] = useState<Record<string, string>>({})
   const [unitDrafts, setUnitDrafts] = useState<Record<string, UnitDraft>>({})
   const [termDrafts, setTermDrafts] = useState<Record<string, Array<1 | 2>>>({})
   const [openTeacherPicker, setOpenTeacherPicker] = useState<string | null>(null)
@@ -78,7 +80,7 @@ export default function ClassSubjectsPage() {
   }, [])
   const loadItems = useCallback(async (classId: string, semester: 0 | 1 | 2) => {
     const request = ++itemRequest.current
-    setTeacherDrafts({}); setRoomDrafts({}); setUnitDrafts({});  setTermDrafts({})
+    setTeacherDrafts({}); setTeacherIdDrafts({}); setRoomDrafts({}); setUnitDrafts({});  setTermDrafts({})
     setOpenTeacherPicker(null)
     try {
       const rows = await fetchClassSubjects(classId, semester, showHistory) as CS[]
@@ -118,14 +120,45 @@ export default function ClassSubjectsPage() {
     }
   }, [selectedClass, semesterFor, loadItems])
 
+  const duplicateNameKeys = new Set(
+    Object.entries(
+      teachers.reduce<Record<string, number>>((acc, t) => {
+        const key = `${t.prefix} ${t.full_name}`.trim().replace(/\s+/g, ' ').toLowerCase()
+        acc[key] = (acc[key] || 0) + 1
+        return acc
+      }, {})
+    ).filter(([, count]) => count > 1).map(([key]) => key)
+  )
+  function teacherNameKey(t: Teacher) {
+    return `${t.prefix} ${t.full_name}`.trim().replace(/\s+/g, ' ').toLowerCase()
+  }
+  function teacherBadgeText(t: Teacher) {
+    const parts: string[] = []
+    if (t.is_owner) parts.push('บัญชีหลัก')
+    if (t.role && (t.is_owner || duplicateNameKeys.has(teacherNameKey(t)))) {
+      parts.push(ROLE_LABELS[t.role] || t.role)
+    }
+    if (!t.is_owner && t.is_active === false && duplicateNameKeys.has(teacherNameKey(t))) {
+      parts.push('ยังไม่เปิดบัญชี')
+    }
+    return parts.join(' · ')
+  }
   function teacherName(id: string | null) {
     const t = teachers.find(t => t.id === id)
     return t ? `${t.prefix} ${t.full_name}` : ''
   }
   function teacherIdByName(name: string) {
-    const normalized = name.trim().toLowerCase()
+    const normalized = name.trim().replace(/\s+/g, ' ').toLowerCase()
     if (!normalized) return ''
-    return teachers.find(t => `${t.prefix} ${t.full_name}`.trim().toLowerCase() === normalized)?.id || null
+    const matches = teachers.filter(t => teacherNameKey(t) === normalized)
+    if (!matches.length) return null
+    return (matches.find(t => t.is_owner) || matches.find(t => t.is_active) || matches[0]).id
+  }
+  function desiredTeacherId(item: CS) {
+    if (item.id in teacherIdDrafts) return teacherIdDrafts[item.id]
+    const input = item.id in teacherDrafts ? teacherDrafts[item.id] : teacherName(item.teacher_id)
+    if (!(item.id in teacherDrafts)) return item.teacher_id || ''
+    return teacherIdByName(input)
   }
   function teacherChoices(input: string, currentName: string) {
     const normalized = input.trim().toLowerCase()
@@ -154,8 +187,7 @@ export default function ClassSubjectsPage() {
   }
   function offeringChanged(item: CS) {
     const roomChanged = (roomDrafts[item.id] ?? item.room_name ?? '').trim() !== (item.room_name || '')
-    const input = item.id in teacherDrafts ? teacherDrafts[item.id] : teacherName(item.teacher_id)
-    const desired = teacherIdByName(input)
+    const desired = desiredTeacherId(item)
     const teacherChanged = desired === null || desired !== (item.teacher_id || '')
     const saved = readContentUnitRows(item.content_units).map(unit => `${unit.name}|${unit.periods}|${unit.useMainTeacher}|${unit.teacherId || ''}`)
     const next = unitPayload(item).map(unit => `${unit.name}|${Number.isFinite(unit.periods) ? unit.periods : ''}|${unit.useMainTeacher}|${unit.teacherId || ''}`)
@@ -169,7 +201,7 @@ export default function ClassSubjectsPage() {
     for (const item of items) {
       if (!offeringChanged(item)) continue
       const input = teacherDrafts[item.id] ?? teacherName(item.teacher_id)
-      const desired = teacherIdByName(input)
+      const desired = desiredTeacherId(item)
       if (desired === null) changes.push({ item, error: input.trim() })
       else changes.push({ item, teacherId: desired })
     }
@@ -208,7 +240,7 @@ export default function ClassSubjectsPage() {
       }
     }
     setSavingEdit(false)
-    setTeacherDrafts({}); setRoomDrafts({}); setUnitDrafts({});  setTermDrafts({})
+    setTeacherDrafts({}); setTeacherIdDrafts({}); setRoomDrafts({}); setUnitDrafts({});  setTermDrafts({})
     setOpenTeacherPicker(null)
     loadItems(selectedClass, semesterFor(selectedClass))
     notify('success', `บันทึกรายวิชา ${changes.length} รายการเรียบร้อย`)
@@ -329,16 +361,30 @@ export default function ClassSubjectsPage() {
                           <td className="class-subject-teacher-cell">
                             {canManage ? (
                               (() => {
+                                const currentTeacher = teachers.find(t => t.id === cs.teacher_id) || null
                                 const currentName = teacherName(cs.teacher_id)
                                 const inputValue = cs.id in teacherDrafts ? teacherDrafts[cs.id] : currentName
                                 const choices = teacherChoices(inputValue, currentName)
-                                const changed = (teacherIdByName(inputValue) || '') !== (cs.teacher_id || '')
+                                const selectedId = desiredTeacherId(cs)
+                                const changed = (selectedId || '') !== (cs.teacher_id || '')
+                                const selectedTeacher = selectedId ? teachers.find(t => t.id === selectedId) || null : null
+                                const hasOwnerDuplicate = Boolean(
+                                  selectedTeacher &&
+                                  !selectedTeacher.is_owner &&
+                                  teachers.some(t => t.is_owner && teacherNameKey(t) === teacherNameKey(selectedTeacher))
+                                )
                                 return (
                                   <div className="class-subject-teacher-picker">
                                     <input
                                       value={inputValue}
                                       onChange={e => {
                                         setTeacherDrafts(prev => ({ ...prev, [cs.id]: e.target.value }))
+                                        setTeacherIdDrafts(prev => {
+                                          if (!(cs.id in prev)) return prev
+                                          const next = { ...prev }
+                                          delete next[cs.id]
+                                          return next
+                                        })
                                         setOpenTeacherPicker(cs.id)
                                       }}
                                       onFocus={() => setOpenTeacherPicker(cs.id)}
@@ -349,16 +395,22 @@ export default function ClassSubjectsPage() {
                                       style={{ padding: '7px 9px', fontSize: 13 }}
                                       placeholder="ครูประจำวิชา"
                                     />
+                                    {hasOwnerDuplicate && (
+                                      <div style={{ marginTop: 4, fontSize: 11.5, color: '#B45309', whiteSpace: 'normal', lineHeight: 1.4 }}>
+                                        ชื่อนี้ซ้ำกับบัญชีหลัก — กดเลือกตัวที่มีป้าย “บัญชีหลัก” เพื่อบันทึกคะแนนได้
+                                      </div>
+                                    )}
                                     {changed && <span className="badge badge-warning" style={{ marginTop: 6 }}>รอบันทึก</span>}
                                     {openTeacherPicker === cs.id && (
                                       <div className="teacher-picker-sheet class-subject-teacher-sheet">
-                                        {cs.teacher_id && (
+                                        {(cs.teacher_id || selectedId) && (
                                           <button
                                             type="button"
                                             className="teacher-picker-row teacher-picker-clear"
                                             onMouseDown={e => e.preventDefault()}
                                             onClick={() => {
                                               setTeacherDrafts(prev => ({ ...prev, [cs.id]: '' }))
+                                              setTeacherIdDrafts(prev => ({ ...prev, [cs.id]: '' }))
                                               setOpenTeacherPicker(null)
                                             }}
                                           >
@@ -370,6 +422,8 @@ export default function ClassSubjectsPage() {
                                           <div className="teacher-picker-empty">ไม่พบรายชื่อครู</div>
                                         ) : choices.map(t => {
                                           const name = `${t.prefix} ${t.full_name}`
+                                          const badge = teacherBadgeText(t)
+                                          const isCurrent = t.id === (selectedId ?? currentTeacher?.id ?? '')
                                           return (
                                             <button
                                               key={t.id}
@@ -378,12 +432,20 @@ export default function ClassSubjectsPage() {
                                               onMouseDown={e => e.preventDefault()}
                                               onClick={() => {
                                                 setTeacherDrafts(prev => ({ ...prev, [cs.id]: name }))
+                                                setTeacherIdDrafts(prev => ({ ...prev, [cs.id]: t.id }))
                                                 setOpenTeacherPicker(null)
                                               }}
                                             >
                                               <span className="teacher-picker-avatar">{t.full_name.charAt(0)}</span>
-                                              <span className="teacher-picker-name">{name}</span>
-                                              {t.id === cs.teacher_id && <span className="teacher-picker-check">✓</span>}
+                                              <span className="teacher-picker-name" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+                                                <span>{name}</span>
+                                                {badge && (
+                                                  <span style={{ fontSize: 11, color: t.is_owner ? '#047857' : '#64748B', fontWeight: t.is_owner ? 700 : 500 }}>
+                                                    {badge}
+                                                  </span>
+                                                )}
+                                              </span>
+                                              {isCurrent && <span className="teacher-picker-check">✓</span>}
                                             </button>
                                           )
                                         })}

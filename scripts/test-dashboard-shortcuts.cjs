@@ -3,7 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),path=
 const api={}
 const source=ts.transpileModule(fs.readFileSync('app/(shell)/dashboard/page.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText
 vm.runInNewContext(source+';exports.shortcuts=getQuickLinks;',{exports:api,require:name=>name==='react/jsx-runtime'?require(name):{}})
-for(const role of ['district','admin','principal','academic_head','deputy_principal','homeroom','teacher']){
+for(const role of ['district','admin','personal','principal','academic_head','deputy_principal','homeroom','teacher']){
  const links=api.shortcuts(role)
  assert.ok(links.length>0)
  assert.equal(new Set(links.map(l=>l.href)).size,links.length,'No repeated destinations for '+role)

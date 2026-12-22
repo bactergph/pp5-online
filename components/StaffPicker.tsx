@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { formatStaffName } from '@/lib/roles'
+import { formatStaffName, ROLE_LABELS } from '@/lib/roles'
 
 export type StaffOption = {
   id: string
@@ -10,6 +10,8 @@ export type StaffOption = {
   full_name: string
   position?: string | null
   role?: string
+  is_active?: boolean
+  is_owner?: boolean
 }
 
 type Mode = 'manual' | 'pick'
@@ -200,9 +202,13 @@ export default function StaffPicker({
               <div className="staff-picker__option-name">
                 {formatStaffName(user.prefix, user.full_name)}
               </div>
-              {(user.position || user.role) && (
+              {(user.is_owner || user.position || user.role) && (
                 <div className="staff-picker__option-meta">
-                  {[user.position, user.role === 'teacher' ? 'ครู' : user.role].filter(Boolean).join(' · ')}
+                  {[
+                    user.is_owner ? 'บัญชีหลัก' : null,
+                    user.position,
+                    user.role ? (ROLE_LABELS[user.role] || user.role) : null,
+                  ].filter(Boolean).join(' · ')}
                 </div>
               )}
             </button>

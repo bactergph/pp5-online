@@ -8,7 +8,7 @@ import { getSession, createSession } from '@/lib/session'
 import { clearUserFromLeaderSlots, syncSchoolLeaderSlot, syncUserRoleToSchoolLeaders } from '@/lib/school-leaders'
 import { formatStaffName } from '@/lib/roles'
 import { ACADEMIC_BANDS, type AcademicBandFields } from '@/lib/academic-bands'
-import {assertPersonalHomeroom,limitsToOwnSubjects} from '@/lib/personal-data-scope'
+import {assertPersonalHomeroom,isPersonalSubjectAccess,limitsToOwnSubjects,personalDefaultTeacherId} from '@/lib/personal-data-scope'
 import {assertContentUnitRows,assertScoreTerms,coTeachersFromUnits,scoreTermVisible,splitOfferingTeachers,storedContentUnits,type ContentUnit} from '@/lib/class-subject-offer'
 import { isSecondaryClassLevel } from '@/lib/class-level'
 import { logActivity, resolveClassroomSchoolId, resolveClassSubjectContext } from '@/lib/audit'
@@ -452,7 +452,7 @@ export async function updateSchoolActingDirector(payload: {
 
 export async function fetchSchoolUsers() {
   const session = await requireSchoolSession(true)
-  if (staffAccessError(session)) return {schoolId:null,schoolName:'',code:null,users:[],canManage:false,viewerRole:session.role}
+  if (staffAccessError(session)) return {schoolId:null,schoolName:'',code:null,users:[],canManage:false,viewerRole:session.role,isPersonal:false,ownerId:null}
   const db = createServerClient()
   const query = db.from('users')
     .select('id, email, username, prefix, full_name, position, role, is_homeroom, is_active, signature_url')
@@ -474,10 +474,14 @@ export async function fetchSchoolUsers() {
   }))
   let code: string | null = null
   let schoolName = ''
+  let isPersonal = false
+  let ownerId: string | null = null
   if (session.schoolId) {
-    const { data: sc } = await db.from('schools').select('code,name').eq('id', session.schoolId).maybeSingle()
+    const { data: sc } = await db.from('schools').select('code,name,membership_kind,membership_owner_id').eq('id', session.schoolId).maybeSingle()
     schoolName = sc?.name || ''
     code = sc?.code ?? null
+    ownerId = sc?.membership_owner_id ?? null
+    isPersonal = session.role !== 'district' && sc?.membership_kind === 'individual'
   }
   return {
     schoolId: session.schoolId,
@@ -486,6 +490,8 @@ export async function fetchSchoolUsers() {
     schoolName,
     canManage: hasRole(session, ADMIN_ROLES),
     viewerRole: session.role,
+    isPersonal,
+    ownerId,
   }
 }
 
@@ -493,13 +499,18 @@ export async function fetchSchoolStaff() {
   const session = await requireSchoolSession()
   if (!session.schoolId) return []
   const db = createServerClient()
-  const { data } = await db.from('users')
-    .select('id, prefix, full_name, position, role')
-    .eq('school_id', session.schoolId)
-    .or('is_active.eq.true,email.like.pending-%')
-    .order('full_name')
+  const [{ data }, { data: school }] = await Promise.all([
+    db.from('users')
+      .select('id, prefix, full_name, position, role, is_active')
+      .eq('school_id', session.schoolId)
+      .or('is_active.eq.true,email.like.pending-%')
+      .order('full_name'),
+    db.from('schools').select('membership_owner_id').eq('id', session.schoolId).maybeSingle(),
+  ])
+  const ownerId = school?.membership_owner_id || null
   const { withHomeroomOrder } = await import('@/lib/teacher-homeroom')
-  return withHomeroomOrder(db, session.schoolId, data || [])
+  const ordered = await withHomeroomOrder(db, session.schoolId, data || [])
+  return ordered.map(row => ({ ...row, is_owner: Boolean(ownerId && row.id === ownerId) }))
 }
 
 export async function saveSchoolLeaders(payload: AcademicBandFields & {
@@ -2503,16 +2514,23 @@ export async function fetchClassSubjectInit() {
   const session = await requireSchoolSession()
   const db = createServerClient()
   const sid = session.schoolId || ''
-  const [years, teachers, subjects] = await Promise.all([
+  const [years, teachers, subjects, school] = await Promise.all([
     db.from('academic_years').select('id, year_be, is_active').eq('school_id', sid).order('year_be', { ascending: false }),
-    db.from('users').select('id, prefix, full_name').in('role', ['teacher', 'academic_head', 'deputy_principal']).eq('school_id', sid).or('is_active.eq.true,email.like.pending-%').order('full_name'),
+    db.from('users').select('id, prefix, full_name, role, is_active').in('role', ['teacher', 'academic_head', 'deputy_principal', 'admin']).eq('school_id', sid).or('is_active.eq.true,email.like.pending-%').order('full_name'),
     db.from('subjects').select('id, code, name, short_name, subject_group, type, hours_per_year, credits, max_score').eq('school_id', sid).order('code'),
+    sid ? db.from('schools').select('membership_owner_id').eq('id', sid).maybeSingle() : Promise.resolve({ data: null }),
   ])
+  const ownerId = school.data?.membership_owner_id || null
+  const isPersonal = typeof isPersonalSubjectAccess === 'function' ? await isPersonalSubjectAccess(session).catch(() => false) : false
   const { withHomeroomOrder } = await import('@/lib/teacher-homeroom')
+  const orderedTeachers = await withHomeroomOrder(db, sid, teachers.data || [])
   return {
     role: session.role,
     canManage: hasRole(session, ACADEMIC_MANAGE_ROLES),
-    years: years.data || [], teachers: await withHomeroomOrder(db, sid, teachers.data || []), subjects: subjects.data || [],
+    isPersonal,
+    years: years.data || [],
+    teachers: orderedTeachers.map(t => ({ ...t, is_owner: Boolean(ownerId && t.id === ownerId) })),
+    subjects: subjects.data || [],
   }
 }
 
@@ -2671,9 +2689,10 @@ export async function addClassSubjects(classroomId: string, academicYearId: stri
   const existing = existingResult.data
   const have = new Set((existing || []).map((e: { subject_id: string }) => e.subject_id))
   let order = Math.max(0, ...((existing || []).map((e: { order_number: number }) => e.order_number || 0)))
+  const defaultTeacherId = typeof personalDefaultTeacherId === 'function' ? await personalDefaultTeacherId(session).catch(() => null) : null
   const rows = subjectIds.filter(id => !have.has(id)).map(id => ({
     classroom_id: classroomId, subject_id: id, academic_year_id: academicYearId, semester: term,
-    order_number: ++order, teacher_id: null,
+    order_number: ++order, teacher_id: defaultTeacherId,
   }))
   if (rows.length === 0) {
     await normalizeClassSubjectOrder(db, classroomId, term)
@@ -2718,7 +2737,8 @@ export async function copyClassSubjects(input: ClassSubjectCopyInput, confirmedS
   try {
     const session = await requireSchoolSession()
     if (!hasRole(session, ACADEMIC_MANAGE_ROLES)) return { error: 'ไม่มีสิทธิ์', added: 0, skipped: 0 }
-    const result = await executeClassSubjectCopy(createServerClient(), session.schoolId!, input, confirmedSubjectIds)
+    const defaultTeacherId = typeof personalDefaultTeacherId === 'function' ? await personalDefaultTeacherId(session).catch(() => null) : null
+    const result = await executeClassSubjectCopy(createServerClient(), session.schoolId!, input, confirmedSubjectIds, defaultTeacherId)
     if (result.added) {
       try {
         await logActivity({ actor: session, schoolId: session.schoolId, action: 'create', module: 'class_subjects',

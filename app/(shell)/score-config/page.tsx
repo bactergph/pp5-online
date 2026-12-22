@@ -1,6 +1,9 @@
 'use client'
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { isSecondaryClassLevel } from '@/lib/class-level'
+import { schoolCodeFromPathname, withSchoolPrefix } from '@/lib/school-path'
 import {
   fetchClassSubjectInit, fetchScoreClassroomsLite, fetchScoreClassSubjects,
   fetchScoreConfigs, saveScoreConfigs,
@@ -15,8 +18,11 @@ type CS = { id: string; subject_id: string; order_number: number }
 type Cfg = { units: number[]; midterm: number; final: number }
 
 export default function ScoreConfigPage() {
+  const pathname = usePathname()
+  const schoolCode = schoolCodeFromPathname(pathname)
   const [canManage, setCanManage] = useState(false)
   const [userRole, setUserRole] = useState('')
+  const [isPersonal, setIsPersonal] = useState(false)
   const [years, setYears] = useState<Year[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [selectedYear, setSelectedYear] = useState('')
@@ -36,18 +42,22 @@ export default function ScoreConfigPage() {
   const [tplFinal, setTplFinal] = useState(15)
 
   const subjectMap = Object.fromEntries(subjects.map(s => [s.id, s]))
-  const classroomScopeNote = userRole === 'teacher'
-    ? 'แสดงเฉพาะห้องที่คุณได้รับมอบหมายสอน'
-    : userRole === 'academic_head' || userRole === 'deputy_principal'
-      ? 'แสดงทุกห้อง · ปรับอัตราส่วนได้ทุกวิชา'
-      : userRole === 'admin'
+  const classroomScopeNote = isPersonal
+    ? 'แสดงเฉพาะห้องที่มีรายวิชาที่คุณสอน'
+    : userRole === 'teacher'
+      ? 'แสดงเฉพาะห้องที่คุณได้รับมอบหมายสอน'
+      : userRole === 'academic_head' || userRole === 'deputy_principal'
         ? 'แสดงทุกห้อง · ปรับอัตราส่วนได้ทุกวิชา'
-        : userRole === 'district'
+        : userRole === 'admin'
           ? 'แสดงทุกห้อง · ปรับอัตราส่วนได้ทุกวิชา'
-          : ''
-  const subjectScopeNote = userRole === 'teacher'
-    ? 'ปรับได้เฉพาะวิชาที่คุณสอนในห้องนี้'
-    : ''
+          : userRole === 'district'
+            ? 'แสดงทุกห้อง · ปรับอัตราส่วนได้ทุกวิชา'
+            : ''
+  const subjectScopeNote = isPersonal
+    ? 'สมาชิกส่วนตัวปรับอัตราส่วนได้เฉพาะรายวิชาที่บัญชีหลักของคุณเป็นผู้สอน'
+    : userRole === 'teacher'
+      ? 'ปรับได้เฉพาะวิชาที่คุณสอนในห้องนี้'
+      : ''
 
   async function loadClassrooms(yearId: string, preferClassroomId?: string | null) {
     const cs = await fetchScoreClassroomsLite(yearId) as Classroom[]
@@ -65,6 +75,7 @@ export default function ScoreConfigPage() {
     const d = await fetchClassSubjectInit()
     setCanManage(['admin', 'district', 'academic_head', 'deputy_principal', 'teacher'].includes(d.role))
     setUserRole(String(d.role || ''))
+    setIsPersonal(Boolean(d.isPersonal))
     const yearList = d.years as Year[]
     setYears(yearList)
     setSubjects(d.subjects as Subject[])
@@ -246,18 +257,37 @@ export default function ScoreConfigPage() {
           </div>
 
           {classrooms.length === 0 ? (
-            <div className="alert alert-error">
-              {userRole === 'teacher'
-                ? 'ยังไม่มีห้องที่คุณได้รับมอบหมายสอนในปีนี้ — ตรวจสอบที่เมนู "จัดครูเข้าสอน"'
-                : 'ยังไม่มีชั้นเรียนในปีนี้ — ไปเพิ่มที่เมนู "ชั้นเรียน" ก่อน'}
+            <div className="alert alert-error" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>
+                {isPersonal
+                  ? 'ยังไม่มีห้องที่มีรายวิชาที่บัญชีหลักของคุณเป็นผู้สอน — เพิ่มรายวิชาเข้าห้อง (ผูกเป็นของคุณอัตโนมัติ) หรือตรวจสอบผู้สอนในหน้าจัดครูเข้าสอน'
+                  : userRole === 'teacher'
+                    ? 'ยังไม่มีห้องที่คุณได้รับมอบหมายสอนในปีนี้ — ตรวจสอบที่เมนู "จัดครูเข้าสอน"'
+                    : 'ยังไม่มีชั้นเรียนในปีนี้ — ไปเพิ่มที่เมนู "ชั้นเรียน" ก่อน'}
+              </span>
+              {isPersonal && (
+                <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Link href={withSchoolPrefix(schoolCode, '/settings/subjects')} className="btn btn-primary" style={{ fontSize: 13 }}>เพิ่มวิชาเข้าห้อง</Link>
+                  <Link href={withSchoolPrefix(schoolCode, '/settings/class-subjects')} className="btn btn-secondary" style={{ fontSize: 13 }}>จัดครูเข้าสอน</Link>
+                </span>
+              )}
             </div>
           ) : !ready ? (
             <p role="status">กำลังโหลดรายวิชาและสัดส่วนคะแนน…</p>
           ) : items.length === 0 ? (
-            <div className="alert alert-error">
-              {userRole === 'teacher'
-                ? 'ไม่มีวิชาที่คุณสอนในห้องนี้ — ตรวจสอบการมอบหมายที่เมนู "จัดครูเข้าสอน"'
-                : 'ไม่มีวิชาให้ตั้งอัตราส่วนในห้องนี้ (ยังไม่เปิดสอน)'}
+            <div className="alert alert-error" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>
+                {isPersonal
+                  ? 'ยังไม่มีวิชาที่คุณเป็นผู้สอนในห้องนี้ — เพิ่มวิชาเข้าห้องหรือเปลี่ยนครูผู้สอนเป็นบัญชีหลักของคุณ'
+                  : userRole === 'teacher'
+                    ? 'ไม่มีวิชาที่คุณสอนในห้องนี้ — ตรวจสอบการมอบหมายที่เมนู "จัดครูเข้าสอน"'
+                    : 'ไม่มีวิชาให้ตั้งอัตราส่วนในห้องนี้ (ยังไม่เปิดสอน)'}
+              </span>
+              {isPersonal && (
+                <Link href={withSchoolPrefix(schoolCode, `/settings/class-subjects?year=${selectedYear}&classroom=${selectedClass}&term=${term}`)} className="btn btn-secondary" style={{ fontSize: 13 }}>
+                  ไปหน้าจัดครูเข้าสอน
+                </Link>
+              )}
             </div>
           ) : (
             <>

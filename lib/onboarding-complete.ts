@@ -16,7 +16,7 @@ export async function getAdminOnboardingGate(schoolId: string | null | undefined
   const db = createServerClient()
   const { data: school } = await db.from('schools')
     .select(`
-      name, code, area_office, district, province, address, phone,
+      name, code, membership_kind, area_office, district, province, address, phone,
       director_name, director_user_id,
       vice_director_name, vice_director_user_id,
       academic_head_name, academic_head_user_id
@@ -25,6 +25,11 @@ export async function getAdminOnboardingGate(schoolId: string | null | undefined
     .maybeSingle()
 
   if (!school) return { complete: false, step: 0 }
+
+  // สมาชิกส่วนตัว (Pro / Pro Plus) ใช้ตัวช่วยเริ่มใช้งาน 3 ขั้นบนหน้าหลัก แทน wizard 9 ขั้นของโรงเรียน
+  if (school.membership_kind === 'individual') {
+    return { complete: true, step: 0 }
+  }
 
   const hasText = (v: unknown) => Boolean(String(v || '').trim())
 

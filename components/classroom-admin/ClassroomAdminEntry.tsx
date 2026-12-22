@@ -83,6 +83,7 @@ import StudentValueCell from '@/components/classroom-admin/StudentValueCell'
 import StudentValueSummary from '@/components/classroom-admin/StudentValueSummary'
 import NameColumnHandle, { useNameColumnWidth } from '@/components/table/NameColumnHandle'
 import DocumentSignaturePanel from '@/components/sign/DocumentSignaturePanel'
+import PersonalHomeroomPanel from '@/components/classroom-admin/PersonalHomeroomPanel'
 
 function attendanceDayAllLabel(busy: boolean, clearing: boolean) {
   if (busy) return clearing ? 'ลบ...' : 'บันทึก...'
@@ -1929,6 +1930,7 @@ export default function ClassroomAdminEntry({ mode, title, description, activity
   return (
     <ClassroomAdminPrintLayoutsProvider layouts={printLayouts}>
     <div data-ledger-view={isNumericMode?ledgerView:undefined} className={`page-stack classroom-admin-page${printMode ? ' classroom-admin-page--print' : ''}${mode === 'attendance' ? ' classroom-admin-page--attendance' : ''}`}>
+      {!printMode && classrooms.length === 0 && <PersonalHomeroomPanel />}
       <AlertModal />
       {mode === 'attendance' && (
         <HomeroomDayDialog

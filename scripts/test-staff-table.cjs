@@ -43,6 +43,8 @@ async function run(){
   failProfile=true;const before=authUsers.size;const [rollback]=await exportsObject.saveStaffRows([row()]);assert.match(rollback.error,/profile failure/);assert.equal(authUsers.size,before);failProfile=false
   quota=1;const [over]=await exportsObject.saveStaffRows([row()]);assert.ok(over.id,'School ignores the obsolete personnel cap')
   membership={kind:'individual',plan:'pro_plus'};const [personalDraft]=await exportsObject.saveStaffRows([row()]);assert.ok(personalDraft.id)
+  users.push({id:'admin',school_id:'school',full_name:'อธิวัตร รัตนกรณ์',role:'admin',is_active:true})
+  const [dupOwner]=await exportsObject.saveStaffRows([row({full_name:'อธิวัตร  รัตนกรณ์'})]);assert.match(dupOwner.error,/บัญชีหลัก/)
   const [personalLogin]=await exportsObject.saveStaffRows([row({id:personalDraft.id,username:'newlogin',password:'secret123',role:'teacher'})]);assert.match(personalLogin.error,/1 บัญชี/);assert.equal(users.find(user=>user.id===personalDraft.id).is_active,false)
   membership={kind:'individual',plan:'free'};await assert.rejects(exportsObject.saveStaffRows([row()]),/สมาชิกฟรี/)
   session.role='teacher';await assert.rejects(exportsObject.saveStaffRows([row()]),/สิทธิ์/)

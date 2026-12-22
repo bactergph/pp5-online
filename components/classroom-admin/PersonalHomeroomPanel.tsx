@@ -1,15 +1,42 @@
 'use client'
 import {useEffect,useRef,useState} from 'react'
-import {fetchPersonalHomeroomSettings,savePersonalHomeroomSettings} from '@/app/(shell)/classroom-admin/personal-actions'
+import {fetchPersonalHomeroomSettings,savePersonalHomeroomSettings,togglePersonalHomeroomRoom} from '@/app/(shell)/classroom-admin/personal-actions'
 import './personal-homeroom.css'
 type Settings=NonNullable<Awaited<ReturnType<typeof fetchPersonalHomeroomSettings>>>
-export default function PersonalHomeroomPanel(){
+export type PersonalHomeroomState = Settings & {
+  toggleRoom: (yearId: string, classroomId: string) => Promise<{ error: string | null; selected: string[] }>
+}
+export default function PersonalHomeroomPanel({ onStateChange }: { onStateChange?: (state: PersonalHomeroomState | null) => void } = {}){
   const [data,setData]=useState<Settings|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('')
   const [year,setYear]=useState(''),[selected,setSelected]=useState<string[]>([])
   const dialog=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{let active=true;fetchPersonalHomeroomSettings().then(result=>{if(active&&result){setData(result);setYear(result.years.find(y=>y.is_active)?.id||result.years[0]?.id||'')}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'โหลดสิทธิ์ไม่สำเร็จ')});return()=>{active=false}},[])
+  const onStateChangeRef=useRef(onStateChange)
+  useEffect(()=>{onStateChangeRef.current=onStateChange},[onStateChange])
+  useEffect(()=>{
+    let active=true
+    function load(){
+      fetchPersonalHomeroomSettings().then(result=>{
+        if(!active)return
+        if(result){
+          setData(result)
+          setYear(prev=>prev||result.years.find(y=>y.is_active)?.id||result.years[0]?.id||'')
+          onStateChangeRef.current?.({ ...result, toggleRoom: togglePersonalHomeroomRoom })
+        }else{
+          onStateChangeRef.current?.(null)
+        }
+      }).catch(e=>{if(active)setError(e instanceof Error?e.message:'โหลดสิทธิ์ไม่สำเร็จ')})
+    }
+    load()
+    window.addEventListener('personal-homeroom-changed',load)
+    return()=>{active=false;window.removeEventListener('personal-homeroom-changed',load)}
+  },[])
   if(!data)return error?<p role="alert" className="personal-home-error">{error}</p>:null
   const current=data.selected.filter(row=>row.academic_year_id===year),over=current.length>data.limit
+  const selectedNames=current.map(row=>{
+    const room=data.rooms.find(r=>r.id===row.classroom_id)
+    return room?`${room.level}/${room.room}`:''
+  }).filter(Boolean)
+  const quotaText=typeof data.roomLimit==='number'&&data.roomLimit>0?` · ห้องสอนที่ใช้ไป ${data.usedRoomCount ?? 0}/${data.roomLimit} ห้อง`:''
   function chooseYear(id:string){setYear(id);setSelected(data!.selected.filter(row=>row.academic_year_id===id).map(row=>row.classroom_id));setError('')}
   function open(){setSelected(current.map(row=>row.classroom_id));setError('');setMessage('');dialog.current?.showModal()}
   async function save(){
@@ -19,7 +46,7 @@ export default function PersonalHomeroomPanel(){
     catch(e){setError(e instanceof Error?e.message:'บันทึกไม่สำเร็จ')}finally{setBusy(false)}
   }
   return <section className="personal-home-panel" aria-label="ห้องประจำชั้นของฉัน">
-    <div><small>{data.label}</small><h2>ห้องประจำชั้นของฉัน · {current.length}/{data.limit} ห้อง</h2><p>งานธุรการ สุขภาพ ประเมิน และ ปพ.6 เฉพาะห้องที่เลือก แยกจากงานรายวิชาที่สอน</p>{over&&<p className="personal-home-error" role="alert">สิทธิ์ปัจจุบันเหลือ {data.limit} ห้อง กรุณาเลือกห้องใหม่</p>}{message&&<p role="status">{message}</p>}</div>
+    <div><small>{data.label}{quotaText}</small><h2>ห้องประจำชั้นของฉัน · {current.length}/{data.limit} ห้อง{selectedNames.length?` (${selectedNames.join(', ')})`:''}</h2><p>งานธุรการ สุขภาพ ประเมิน และ ปพ.6 เฉพาะห้องที่เลือก แยกจากงานรายวิชาที่สอน</p>{over&&<p className="personal-home-error" role="alert">สิทธิ์ปัจจุบันเหลือ {data.limit} ห้อง กรุณาเลือกห้องใหม่</p>}{message&&<p role="status">{message}</p>}</div>
     <button type="button" onClick={open}>เลือกห้องประจำชั้น</button>
     <dialog ref={dialog} className="personal-home-dialog" onCancel={e=>{if(busy)e.preventDefault()}} aria-labelledby="personal-home-title">
       <header><div><h2 id="personal-home-title">เลือกห้องประจำชั้นของฉัน</h2><p>{data.label} · ได้ไม่เกิน {data.limit} ห้องต่อปีการศึกษา</p></div><button type="button" disabled={busy} onClick={()=>dialog.current?.close()} aria-label="ปิด">ปิด</button></header>

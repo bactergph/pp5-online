@@ -11,6 +11,7 @@ import { isFreeMembership } from '@/lib/membership'
 
 const roles = ['teacher', 'academic_head', 'deputy_principal', 'principal', 'admin']
 export type StaffTableRow = { key: string; id?: string; prefix: string; full_name: string; position: string; role: string; username: string; password: string; is_homeroom: boolean }
+function normalizeStaffName(name?: string | null) { return (name || '').trim().replace(/\s+/g, ' ').toLowerCase() }
 
 export function validateStaffRow(row: StaffTableRow) {
   if (!row.full_name?.trim()) throw Error('กรุณากรอกชื่อ-นามสกุล')
@@ -54,6 +55,11 @@ export async function saveStaffRows(rows: StaffTableRow[]) {
       const email = username && username !== old?.username ? schoolMemberEmail(username,session.schoolId) : old?.email || schoolMemberEmail(`pending-${randomUUID()}`,session.schoolId)
       const profile = {prefix:row.prefix || '',full_name:row.full_name.trim(),position:row.position || '',role,is_homeroom:Boolean(row.is_homeroom),username,email,is_active:old ? (draft ? Boolean(username && row.role) : old.is_active) : Boolean(username && row.role)}
       if(membership?.kind==='individual'&&profile.is_active&&row.id!==session.userId)throw Error('Pro / Pro Plus ใช้ได้ 1 บัญชี เพิ่มรายชื่อครูได้โดยเว้นชื่อผู้ใช้และรหัสผ่าน หากต้องการหลายบัญชีให้ใช้ School')
+      if(membership?.kind==='individual'&&!row.id){
+        const {data:ownerRow,error:ownerError}=await db.from('users').select('id,full_name').eq('school_id',session.schoolId).eq('id',session.userId).maybeSingle()
+        if(ownerError)throw Error(ownerError.message)
+        if(ownerRow&&normalizeStaffName(ownerRow.full_name)===normalizeStaffName(profile.full_name))throw Error('ชื่อนี้มีอยู่แล้วในบัญชีหลักของคุณ ไม่ต้องเพิ่มซ้ำ — เลือกชื่อบัญชีหลักในหน้าจัดครูเข้าสอนได้เลย')
+      }
       let id = row.id
       if (!id) {
         // Paid plans have no personnel count cap; individual login limits are

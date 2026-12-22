@@ -19,7 +19,7 @@ function checkDatabaseError(error: { message: string } | null) {
 }
 
 /** The school ID must come from the authenticated server session. */
-export async function prepareClassSubjectCopy(db: SupabaseClient, schoolId: string, input: ClassSubjectCopyInput) {
+export async function prepareClassSubjectCopy(db: SupabaseClient, schoolId: string, input: ClassSubjectCopyInput, defaultTeacherId: string | null = null) {
   if (!input || ![input.sourceClassroomId, input.targetClassroomId, input.academicYearId].every(id => typeof id === 'string' && UUID.test(id))
     || (input.term !== 1 && input.term !== 2)) throw new Error('กรุณาเลือกปีการศึกษา ห้องต้นทาง ห้องปลายทาง และภาคเรียนให้ถูกต้อง')
   if (input.sourceClassroomId === input.targetClassroomId) throw new Error('ห้องต้นทางและปลายทางต้องเป็นคนละห้อง')
@@ -50,7 +50,7 @@ export async function prepareClassSubjectCopy(db: SupabaseClient, schoolId: stri
   let order = Math.max(0, ...(targetRows.data || []).map(row => Number(row.order_number) || 0))
   const rows = subjectIds.filter(id => !have.has(id)).map(subjectId => ({
     classroom_id: target.id, subject_id: subjectId, academic_year_id: input.academicYearId,
-    semester: targetSemester, teacher_id: null, order_number: ++order,
+    semester: targetSemester, teacher_id: defaultTeacherId, order_number: ++order,
   }))
   return {
     rows, subjectIds,
@@ -60,8 +60,8 @@ export async function prepareClassSubjectCopy(db: SupabaseClient, schoolId: stri
   }
 }
 
-export async function executeClassSubjectCopy(db: SupabaseClient, schoolId: string, input: ClassSubjectCopyInput, confirmedSubjectIds: string[]) {
-  const plan = await prepareClassSubjectCopy(db, schoolId, input)
+export async function executeClassSubjectCopy(db: SupabaseClient, schoolId: string, input: ClassSubjectCopyInput, confirmedSubjectIds: string[], defaultTeacherId: string | null = null) {
+  const plan = await prepareClassSubjectCopy(db, schoolId, input, defaultTeacherId)
   const confirmed = new Set(Array.isArray(confirmedSubjectIds) ? confirmedSubjectIds : [])
   if (confirmed.size !== plan.subjectIds.length || plan.subjectIds.some(id => !confirmed.has(id))) {
     throw new Error('รายวิชาของห้องต้นทางเปลี่ยนแล้ว กรุณาตรวจสอบและยืนยันคัดลอกอีกครั้ง')

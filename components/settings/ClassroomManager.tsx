@@ -2,7 +2,7 @@
 import './classroom-manager.css'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import LoadingButton from '@/components/LoadingButton'
-import PersonalHomeroomPanel from '@/components/classroom-admin/PersonalHomeroomPanel'
+import PersonalHomeroomPanel, { type PersonalHomeroomState } from '@/components/classroom-admin/PersonalHomeroomPanel'
 import { useRouter } from 'next/navigation'
 import AppAlertModal from '@/components/AppAlertModal'
 import TeacherOptions from '@/components/teachers/TeacherOptions'
@@ -56,6 +56,8 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
   const [educationType, setEducationType] = useState<SchoolEducationType>('primary')
   const [savedEducationType, setSavedEducationType] = useState<SchoolEducationType>('primary')
   const [savingType, setSavingType] = useState(false)
+  const [personalHome, setPersonalHome] = useState<PersonalHomeroomState | null>(null)
+  const [togglingRoomId, setTogglingRoomId] = useState<string | null>(null)
   const allowedLevels = useMemo(() => schoolLevels(educationType), [educationType])
 
   function notify(type: 'success' | 'error', text: string) {
@@ -219,6 +221,28 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
     loadClassrooms(selectedYear)
   }
 
+  async function handleTogglePersonalHomeroom(c: Classroom) {
+    if (!selectedYear || togglingRoomId || !personalHome) return
+    setTogglingRoomId(c.id)
+    try {
+      const res = await personalHome.toggleRoom(selectedYear, c.id)
+      if (res.error) { notify('error', res.error); return }
+      setPersonalHome(prev => prev ? {
+        ...prev,
+        selected: [
+          ...prev.selected.filter(row => row.academic_year_id !== selectedYear),
+          ...res.selected.map(classroom_id => ({ classroom_id, academic_year_id: selectedYear })),
+        ],
+      } : prev)
+      window.dispatchEvent(new Event('personal-homeroom-changed'))
+      await loadClassrooms(selectedYear)
+    } catch {
+      notify('error', 'อัปเดตห้องประจำชั้นไม่สำเร็จ')
+    } finally {
+      setTogglingRoomId(null)
+    }
+  }
+
   if (loading) return <div className="text-center py-10 text-gray-500">กำลังโหลด...</div>
 
   const title = isHomeroom ? 'ครูประจำชั้น' : 'ชั้นเรียน'
@@ -226,7 +250,11 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
     ? `กำหนดครูประจำชั้นให้แต่ละห้อง (${classrooms.length} ห้อง)`
     : 'กำหนดปีการศึกษาและชั้นที่เปิดสอนในจอเดียว'
 
-  const colCount = isHomeroom ? (canManage ? 6 : 5) : (canManage ? 4 : 3)
+  const personalSelectedIds = new Set(
+    (personalHome?.selected || []).filter(row => row.academic_year_id === selectedYear).map(row => row.classroom_id)
+  )
+  const showPersonalQuickToggle = Boolean(personalHome && canManage)
+  const colCount = (isHomeroom ? (canManage ? 6 : 5) : (canManage ? 4 : 3)) + (showPersonalQuickToggle ? 1 : 0)
 
   return (
     <>
@@ -238,7 +266,7 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
         onClose={() => setAlertModal(null)}
       />
       <div className="page-stack classroom-modern">
-        {!embedded&&<PersonalHomeroomPanel/>}
+        {!embedded&&<PersonalHomeroomPanel onStateChange={setPersonalHome}/>}
         {embedded ? (
           <p style={{ margin: 0, color: 'var(--text-3)', fontSize: 13 }}>{subtitle}</p>
         ) : (
@@ -251,7 +279,7 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
           </div>
         )}
         {!isHomeroom && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[{ label: 'ประเภทโรงเรียน', value: savedEducationType === 'secondary' ? 'มัธยมศึกษา' : 'ประถมศึกษา' }, { label: 'ห้องที่เปิดสอน', value: `${classrooms.length} ห้อง` }, { label: 'นักเรียนทั้งหมด', value: `${classrooms.reduce((sum, room) => sum + room.student_count, 0)} คน` }].map(item => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white px-5 py-4"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-1 text-xl font-semibold text-slate-900">{item.value}</p></div>)}
+          {[{ label: 'ประเภทโรงเรียน', value: savedEducationType === 'secondary' ? 'มัธยมศึกษา' : 'ประถมศึกษา' }, { label: personalHome?.roomLimit ? 'โควต้าห้องสอนที่ใช้ไป' : 'ห้องที่เปิดสอน', value: personalHome?.roomLimit ? `${personalHome.usedRoomCount ?? classrooms.length} / ${personalHome.roomLimit} ห้อง` : `${classrooms.length} ห้อง` }, { label: 'นักเรียนทั้งหมด', value: `${classrooms.reduce((sum, room) => sum + room.student_count, 0)} คน` }].map(item => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white px-5 py-4"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-1 text-xl font-semibold text-slate-900">{item.value}</p></div>)}
         </div>}
 
         {/* ── โหมดชั้นเรียน: จอเดียว ปี + ติ๊กชั้น ── */}
@@ -473,6 +501,7 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
                   {isHomeroom && <th>ครูประจำชั้น</th>}
                   {isHomeroom && <th>ครูประจำชั้น (คนที่ 2)</th>}
                   <th style={{ width: 110, textAlign: 'right' }}>จำนวนนักเรียน</th>
+                  {showPersonalQuickToggle && <th style={{ width: 190 }}>ห้องประจำชั้นของฉัน</th>}
                   {canManage && <th style={{ width: 100 }}>จัดการ</th>}
                 </tr>
               </thead>
@@ -492,6 +521,27 @@ export default function ClassroomManager({ embedded = false, mode = 'levels' }: 
                     {isHomeroom && <td>{teacherName(c.homeroom_teacher_id)}</td>}
                     {isHomeroom && <td>{teacherName(c.homeroom_teacher2_id)}</td>}
                     <td style={{ textAlign: 'right' }}>{c.student_count}</td>
+                    {showPersonalQuickToggle && (
+                      <td>
+                        <button
+                          type="button"
+                          disabled={togglingRoomId !== null}
+                          onClick={() => void handleTogglePersonalHomeroom(c)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 999,
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: togglingRoomId ? 'wait' : 'pointer',
+                            border: personalSelectedIds.has(c.id) ? '1px solid #059669' : '1px solid #CBD5E1',
+                            background: personalSelectedIds.has(c.id) ? '#ECFDF5' : '#FFFFFF',
+                            color: personalSelectedIds.has(c.id) ? '#047857' : '#334155',
+                          }}
+                        >
+                          {togglingRoomId === c.id ? 'กำลังบันทึก...' : personalSelectedIds.has(c.id) ? '★ ห้องประจำชั้นของฉัน' : 'ตั้งเป็นห้องประจำชั้น'}
+                        </button>
+                      </td>
+                    )}
                     {canManage && (
                       <td>
                         {isHomeroom ? (
