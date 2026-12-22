@@ -29,6 +29,7 @@ const protectedPrefixes = [
   '/export',
   '/documents',
   '/sign',
+  '/projects',
 ]
 
 /** URL เก่าที่ย้ายไปหน้าเอกสารเสนอเซ็นแล้ว */

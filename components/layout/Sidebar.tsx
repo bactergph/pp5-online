@@ -50,6 +50,7 @@ const I = {
   heart: "M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.6l-1-1a5.5 5.5 0 00-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z",
   coin: "M12 2a10 10 0 100 20 10 10 0 000-20z M12 6v12 M9 9.5c0-1.4 1.3-2.5 3-2.5s3 1.1 3 2.5-1.3 2.5-3 2.5-3 1.1-3 2.5 1.3 2.5 3 2.5 3-1.1 3-2.5",
   scale: "M12 3v18 M5 7h14 M7 7l-4 7h8L7 7z M17 7l-4 7h8l-4-7z",
+  briefcase: "M20 7H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V9a2 2 0 00-2-2z M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2",
 }
 const ic = (d: string) => <SvgIcon d={d} />
 
@@ -71,6 +72,7 @@ const ICON_BY_PREFIX: Record<string, string> = {
   '/documents': I.sign,
   '/classroom-admin/sign': I.sign,
   '/classroom-admin': I.grid,
+  '/projects': I.briefcase,
   '/activity': I.clock,
 }
 
@@ -82,6 +84,7 @@ function leafIcon(child: Child) {
 
 // ── building blocks ──
 const DASHBOARD: NavItem = { href: '/dashboard', label: 'หน้าหลัก', icon: ic(I.home) }
+const PROJECTS_MAIN: NavItem = { href: '/projects', label: 'บริหารโครงการ', icon: ic(I.briefcase) }
 const CLASSROOMS: NavItem = { href: '/classrooms', label: 'ชั้นที่เปิดสอน', icon: ic(I.class) }
 const STUDENTS: NavItem = { href: '/students', label: 'นักเรียน', icon: ic(I.users) }
 const SCORES: NavItem = { href: '/scores', label: 'บันทึกคะแนน', icon: ic(I.pen) }
@@ -429,6 +432,7 @@ const ADMIN_NAV: NavSection[] = [
   { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
   { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
+  { items: [PROJECTS_MAIN] },
   { label: 'ติดตามและรายงาน', items: [EVAL_SUMMARY, REPORT_STATUS, EXPORT_FULL, ACTIVITY_LOG] },
   { label: 'ตั้งค่าโรงเรียน', items: [ADMIN_SETTINGS] },
 ]
@@ -438,6 +442,7 @@ const PRINCIPAL_NAV: NavSection[] = [
   { label: 'ตรวจสอบข้อมูล', items: [REPORT_OVERSIGHT] },
   { label: 'วัดและประเมินผล', items: [PP5_PRINT_ONLY, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
+  { items: [PROJECTS_MAIN] },
   { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV, CLASSROOM_ADMIN_SIGN_NAV] },
   { label: 'ระบบ', items: [ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [USER_SETTINGS] },
@@ -447,6 +452,7 @@ const ACADEMIC_HEAD_NAV: NavSection[] = [
   { label: 'ภาพรวมโรงเรียน', items: [CLASSROOMS, STUDENTS, EVAL_SUMMARY] },
   { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
+  { items: [PROJECTS_MAIN] },
   { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV] },
   { label: 'รายงานสำหรับวิชาการ', items: [REPORT_OVERSIGHT, EXPORT_SGS, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [ASSIGN, USER_SETTINGS] },
@@ -455,6 +461,7 @@ const TEACHER_NAV: NavSection[] = [
   { items: [DASHBOARD] },
   { label: 'วัดและประเมินผล', items: [SCORES, SCORE_CONFIG, ATTENDANCE] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
+  { items: [PROJECTS_MAIN] },
   { label: 'นักเรียน', items: [STUDENTS] },
   { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, DOCUMENTS_SIGN_NAV, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [USER_SETTINGS] },
@@ -466,6 +473,7 @@ const HOMEROOM_NAV: NavSection[] = [
   { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
   { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
+  { items: [PROJECTS_MAIN] },
   { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [USER_SETTINGS] },
 ]

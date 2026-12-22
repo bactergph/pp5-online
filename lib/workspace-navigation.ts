@@ -21,6 +21,7 @@ export function searchWorkspaceMenu(sections:readonly SearchSection[],query:stri
 
 const routes:Record<string,[string,string]>={
   '/dashboard':['พื้นที่ทำงาน','หน้าหลัก'],
+  '/projects':['บริหารโครงการ','ระบบบริหารโครงการ'],
   '/settings':['ตั้งค่าโรงเรียน','ตั้งค่า'],
   '/settings/school':['ตั้งค่าโรงเรียน','ข้อมูลโรงเรียน'],
   '/settings/profile':['บัญชีผู้ใช้','ข้อมูลส่วนตัว'],
