@@ -31,6 +31,7 @@ type School = {
   logo_url: string; stamp_url: string
   google_drive_folder_id?: string | null
   code: string; program_name: string; created_by: string
+  membership_kind?: string | null
 }
 
 type SchoolSettingsTab = 'general' | 'leaders' | 'login' | 'branding' | 'integrations'
@@ -219,6 +220,15 @@ export default function SchoolSettingsPage() {
     return ()=>{active=false}
   }, [reloadToken])
 
+  const isPersonal = school.membership_kind === 'individual'
+  const activeOnboardingSteps = isPersonal
+    ? ONBOARDING_STEPS.filter(s => s.key !== 'login')
+    : ONBOARDING_STEPS
+  const visibleSettingTabs = isPersonal
+    ? schoolSettingTabs.filter(t => t.key !== 'login')
+    : schoolSettingTabs
+  const effectiveTab: SchoolSettingsTab = isPersonal && activeTab === 'login' ? 'general' : activeTab
+
   const isViceDirectorActing = Boolean(
     (viceDirectorUserId && actingDirectorUserId && viceDirectorUserId === actingDirectorUserId)
     || (
@@ -286,7 +296,7 @@ export default function SchoolSettingsPage() {
   // นำทางระหว่างขั้นตอน (client-side ไม่ reload) — โรงเรียนถูกเลือกแล้วจึงข้ามได้อิสระ
   function goStep(n: number) {
     if (dmcImportAction?.importing) return
-    const clamped = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, n))
+    const clamped = Math.max(0, Math.min(activeOnboardingSteps.length - 1, n))
     setStep(clamped)
     if (typeof window !== 'undefined') {
       const u = new URL(window.location.href)
@@ -416,6 +426,7 @@ export default function SchoolSettingsPage() {
       ['name', 'department', 'area_office', 'district', 'province',
         'address', 'phone', 'document_prefix',
         'code', 'program_name', 'created_by']
+        .filter(k => fd.has(k))
         .map(k => [k, fd.get(k) as string | null])
     )
     const { error } = await saveSchool(school.id || null, updates)
@@ -622,19 +633,20 @@ export default function SchoolSettingsPage() {
 
   // ── Onboarding wizard เต็มจอ (ไม่มี sidebar) ──
   if (onboardingMode) {
-    const meta = ONBOARDING_STEPS[step]
-    const lastIndex = ONBOARDING_STEPS.length - 1
-    const isLast = step === lastIndex
+    const currentStep = Math.max(0, Math.min(step, activeOnboardingSteps.length - 1))
+    const meta = activeOnboardingSteps[currentStep]
+    const lastIndex = activeOnboardingSteps.length - 1
+    const isLast = currentStep === lastIndex
     const canNavigate = Boolean(school.id) && !dmcImportAction?.importing
-    const progressPct = (step / lastIndex) * 100
+    const progressPct = lastIndex > 0 ? (currentStep / lastIndex) * 100 : 100
 
     let primaryBtn: React.ReactNode = null
-    if (step === 0) primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveSchoolIdentityStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
-    else if (step === 1) primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveGeneralStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
-    else if (step === 2) primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveLeadersStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
-    else if (step === 3) primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveLoginStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
-    else if (step === 4 || step === 5 || step === 7) primaryBtn = <button type="button" onClick={() => goStep(step + 1)} className="btn btn-primary btn-lg">ไปต่อ</button>
-    else if (step === 6) {
+    if (meta.key === 'school') primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveSchoolIdentityStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
+    else if (meta.key === 'general') primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveGeneralStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
+    else if (meta.key === 'leaders') primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveLeadersStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
+    else if (meta.key === 'login') primaryBtn = <LoadingButton type="button" loading={stepSaving} onClick={saveLoginStep} className="btn btn-primary btn-lg">บันทึกและไปต่อ</LoadingButton>
+    else if (meta.key === 'branding' || meta.key === 'classrooms' || meta.key === 'drive') primaryBtn = <button type="button" onClick={() => goStep(currentStep + 1)} className="btn btn-primary btn-lg">ไปต่อ</button>
+    else if (meta.key === 'import') {
       if (dmcImportAction?.canImport) {
         primaryBtn = (
           <LoadingButton
@@ -644,7 +656,7 @@ export default function SchoolSettingsPage() {
             className="btn btn-primary btn-lg"
             onClick={async () => {
               const ok = await dmcImportAction.run()
-              if (ok) goStep(step + 1)
+              if (ok) goStep(currentStep + 1)
             }}
           >
             {dmcImportAction.label}
@@ -670,14 +682,14 @@ export default function SchoolSettingsPage() {
             <div className="onboarding-brand"><span className="onboarding-brand-dot" />จารย์เสก · Jarn-Sek</div>
             <p className="wizard-rail-title">ตั้งค่าเริ่มต้น</p>
             <ol className="wizard-steps">
-              {ONBOARDING_STEPS.map((s, i) => {
-                const state = i === step ? 'current' : i < step ? 'done' : 'todo'
-                const clickable = canNavigate && i !== step
+              {activeOnboardingSteps.map((s, i) => {
+                const state = i === currentStep ? 'current' : i < currentStep ? 'done' : 'todo'
+                const clickable = canNavigate && i !== currentStep
                 return (
                   <li key={s.key} className={`wizard-step is-${state}`}>
-                    <button type="button" disabled={!clickable} onClick={() => clickable && goStep(i)} className="wizard-step-btn" aria-current={i === step ? 'step' : undefined}>
+                    <button type="button" disabled={!clickable} onClick={() => clickable && goStep(i)} className="wizard-step-btn" aria-current={i === currentStep ? 'step' : undefined}>
                       <span className="wizard-step-index">
-                        {i < step
+                        {i < currentStep
                           ? <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
                           : i + 1}
                       </span>
@@ -702,9 +714,9 @@ export default function SchoolSettingsPage() {
           </aside>
 
           <div className="wizard-main">
-            <div className="wizard-progress" role="progressbar" aria-label="ตำแหน่งขั้นตอนตั้งค่า" aria-valuemin={0} aria-valuemax={lastIndex} aria-valuenow={step}><div className="wizard-progress-bar" style={{ width: `${progressPct}%` }} /></div>
+            <div className="wizard-progress" role="progressbar" aria-label="ตำแหน่งขั้นตอนตั้งค่า" aria-valuemin={0} aria-valuemax={lastIndex} aria-valuenow={currentStep}><div className="wizard-progress-bar" style={{ width: `${progressPct}%` }} /></div>
             <div className="wizard-head">
-              <span className="wizard-head-badge">ขั้นตอนที่ {step + 1} จาก {ONBOARDING_STEPS.length}</span>
+              <span className="wizard-head-badge">ขั้นตอนที่ {currentStep + 1} จาก {activeOnboardingSteps.length}</span>
               <div className="wizard-head-row">
                 <span className="wizard-head-icon" aria-hidden>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -713,14 +725,14 @@ export default function SchoolSettingsPage() {
                 </span>
                 <div className="wizard-head-text">
                   <h1 className="wizard-title">{meta.title}</h1>
-                  <p className="wizard-desc">{meta.desc}</p>
-                  {[4, 5, 6, 7].includes(step) && <p className="wizard-optional-note">ขั้นตอนนี้ทำภายหลังได้</p>}
+                  <p className="wizard-desc">{meta.key === 'summary' && isPersonal ? 'ตรวจสรุปการตั้งค่าแล้วเริ่มใช้งานได้ทันที (สมาชิกส่วนตัวไม่ต้องตั้งลิงก์โรงเรียน)' : meta.desc}</p>
+                  {['branding', 'classrooms', 'import', 'drive'].includes(meta.key) && <p className="wizard-optional-note">ขั้นตอนนี้ทำภายหลังได้</p>}
                 </div>
               </div>
             </div>
 
             <div className="wizard-content">
-              {step === 0 && (
+              {meta.key === 'school' && (
                 <form onSubmit={e => { e.preventDefault(); void saveSchoolIdentityStep() }} className="card-padded school-settings-card">
                   {pickerErr && <div className="alert alert-error" style={{ marginBottom: 16 }}>{pickerErr}</div>}
                   <div className="school-form-grid">
@@ -743,7 +755,7 @@ export default function SchoolSettingsPage() {
                 </form>
               )}
 
-              {step === 1 && (
+              {meta.key === 'general' && (
                 <form ref={generalFormRef} onSubmit={e => { e.preventDefault(); saveGeneralStep() }} className="card-padded school-settings-card">
                   <div className="school-form-grid">
                     <div className="school-field-wide">
@@ -777,13 +789,13 @@ export default function SchoolSettingsPage() {
                 </form>
               )}
 
-              {step === 2 && (
+              {meta.key === 'leaders' && (
                 <div className="card-padded school-settings-card school-settings-card--leaders">
                   {renderLeadersPanel()}
                 </div>
               )}
 
-              {step === 3 && (
+              {meta.key === 'login' && !isPersonal && (
                 <form
                   key={`wizard-login-${school.id}-${school.code || ''}-${school.program_name || ''}-${school.created_by || ''}`}
                   ref={loginFormRef}
@@ -815,7 +827,7 @@ export default function SchoolSettingsPage() {
                 </form>
               )}
 
-              {step === 4 && (school.id ? (
+              {meta.key === 'branding' && (school.id ? (
                 <div className="card-padded school-settings-card">
                   <div className="school-upload-stack">
                     <ImageUploadBox label="โลโก้โรงเรียน" value={school.logo_url || null} type="logo" schoolId={school.id} onUploaded={url => setSchool(s => ({ ...s, logo_url: url }))} />
@@ -824,7 +836,7 @@ export default function SchoolSettingsPage() {
                 </div>
               ) : <p className="wizard-guide-note">บันทึกข้อมูลโรงเรียนก่อนอัปโหลดโลโก้หรือตราโรงเรียน</p>)}
 
-              {step === 5 && (
+              {meta.key === 'classrooms' && (
                 <div className="wizard-import">
                   <p className="wizard-guide-note" style={{ margin: '0 0 8px' }}>
                     กรอกปีการศึกษา ติ๊กชั้นที่เปิดสอนและจำนวนห้อง แล้วกดบันทึกครั้งเดียว — หรือข้ามไปก่อน แล้วให้ขั้น “นำเข้านักเรียน” สร้างห้องจากไฟล์ก็ได้
@@ -833,7 +845,7 @@ export default function SchoolSettingsPage() {
                 </div>
               )}
 
-              {step === 6 && (
+              {meta.key === 'import' && (
                 <div className="wizard-import">
                   <p className="wizard-guide-note" style={{ margin: '0 0 8px' }}>
                     นำเข้ารายชื่อนักเรียนจากไฟล์ DMC ได้เลย — โหมด “ทั้งโรงเรียน” จะสร้างห้องเรียนที่ขาดให้อัตโนมัติ · ขั้นตอนนี้ไม่บังคับ ทำภายหลังได้
@@ -845,13 +857,13 @@ export default function SchoolSettingsPage() {
                 </div>
               )}
 
-              {step === 7 && (
+              {meta.key === 'drive' && (
                 <div className="card-padded school-settings-card school-settings-card--drive">
-                  <GoogleDriveIntegrationPanel active={step === 7} />
+                  <GoogleDriveIntegrationPanel active={meta.key === 'drive'} />
                 </div>
               )}
 
-              {step === 8 && (() => {
+              {meta.key === 'summary' && (() => {
                 const origin = typeof window !== 'undefined' ? window.location.origin : ''
                 const schoolLoginUrl = school.code
                   ? `${origin}/${String(school.code).trim().toLowerCase()}/login`
@@ -878,11 +890,11 @@ export default function SchoolSettingsPage() {
                     detail: [directorName && `ผอ. ${directorName}`, academicHeadName && `วิชาการ ${academicHeadName}`]
                       .filter(Boolean).join(' · ') || 'ยังไม่ระบุ',
                   },
-                  {
+                  ...(!isPersonal ? [{
                     label: 'หน้า login โรงเรียน',
                     ok: hasText(school.code),
                     detail: school.code ? `/${school.code}/login` : 'ยังไม่ได้ตั้ง URL',
-                  },
+                  }] : []),
                   {
                     label: 'โลโก้และตรา',
                     ok: Boolean(school.logo_url || school.stamp_url),
@@ -942,7 +954,14 @@ export default function SchoolSettingsPage() {
                       ))}
                     </ul>
 
-                    {schoolLoginUrl ? (
+                    {isPersonal ? (
+                      <div className="wizard-summary-link">
+                        <div className="wizard-summary-link__text">
+                          <span>โหมดสมาชิกส่วนตัว (ใช้งาน 1 บัญชี)</span>
+                          <p>ไม่ต้องสร้างลิงก์โรงเรียนสำหรับครูหลายคน สามารถเข้าสู่ระบบผ่านหน้าหลัก jarnsek.com ได้เลย</p>
+                        </div>
+                      </div>
+                    ) : schoolLoginUrl ? (
                       <div className="wizard-summary-link">
                         <div className="wizard-summary-link__text">
                           <span>ลิงก์เข้าสู่ระบบของโรงเรียน</span>
@@ -963,7 +982,7 @@ export default function SchoolSettingsPage() {
                           <span>ยังไม่มีลิงก์โรงเรียน</span>
                           <p>ย้อนกลับไปขั้น「สร้างหน้า login」เพื่อตั้ง URL โรงเรียนก่อน</p>
                         </div>
-                        <button type="button" className="btn btn-secondary" onClick={() => goStep(3)}>
+                        <button type="button" className="btn btn-secondary" onClick={() => goStep(activeOnboardingSteps.findIndex(s => s.key === 'login'))}>
                           ไปตั้งค่า login
                         </button>
                       </div>
@@ -974,12 +993,12 @@ export default function SchoolSettingsPage() {
             </div>
 
             <div className="wizard-footer">
-              {step > 0
-                ? <button type="button" disabled={dmcImportAction?.importing} onClick={() => goStep(step - 1)} className="btn btn-secondary">← ย้อนกลับ</button>
+              {currentStep > 0
+                ? <button type="button" disabled={dmcImportAction?.importing} onClick={() => goStep(currentStep - 1)} className="btn btn-secondary">← ย้อนกลับ</button>
                 : <span />}
               <div className="wizard-footer-right">
-                {step > 0 && !isLast && (
-                  <button type="button" disabled={dmcImportAction?.importing} onClick={() => goStep(step + 1)} className="onboarding-later">ข้ามขั้นตอนนี้</button>
+                {currentStep > 0 && !isLast && (
+                  <button type="button" disabled={dmcImportAction?.importing} onClick={() => goStep(currentStep + 1)} className="onboarding-later">ข้ามขั้นตอนนี้</button>
                 )}
                 {primaryBtn}
               </div>
@@ -1024,10 +1043,10 @@ export default function SchoolSettingsPage() {
         <section className="control-card school-settings-head">
           <div>
             <div className="section-title" style={{ marginBottom: 2 }}>ข้อมูลโรงเรียน</div>
-            <p>ชื่อ ที่อยู่ ผู้ลงนาม โลโก้ และลิงก์ที่ครูใช้เข้าโรงเรียน</p>
+            <p>{isPersonal ? 'ชื่อ ที่อยู่ ผู้ลงนาม และโลโก้สำหรับพิมพ์ ปพ.5 / ปพ.6' : 'ชื่อ ที่อยู่ ผู้ลงนาม โลโก้ และลิงก์ที่ครูใช้เข้าโรงเรียน'}</p>
           </div>
           <div className="school-settings-head-actions">
-            {school.code && <span className="badge badge-success school-settings-code">/{school.code}</span>}
+            {!isPersonal && school.code && <span className="badge badge-success school-settings-code">/{school.code}</span>}
             <button
               type="button"
               onClick={() => { setReselect(true); setQ(''); setResults([]) }}
@@ -1035,7 +1054,7 @@ export default function SchoolSettingsPage() {
             >
               เปลี่ยนโรงเรียน
             </button>
-            {activeTab !== 'integrations' && (
+            {effectiveTab !== 'integrations' && (
               <LoadingButton
                 type="submit"
                 loading={saving}
@@ -1047,8 +1066,8 @@ export default function SchoolSettingsPage() {
           </div>
         </section>
         <nav className="school-settings-tabs" aria-label="ตั้งค่าข้อมูลโรงเรียน" role="tablist">
-          {schoolSettingTabs.map(tab => {
-            const isActive = activeTab === tab.key
+          {visibleSettingTabs.map(tab => {
+            const isActive = effectiveTab === tab.key
             return (
               <button
                 key={tab.key}
@@ -1069,7 +1088,7 @@ export default function SchoolSettingsPage() {
         <div className="school-settings-panels">
           <section
             className="card-padded school-settings-card"
-            style={{ display: activeTab === 'general' ? 'block' : 'none' }}
+            style={{ display: effectiveTab === 'general' ? 'block' : 'none' }}
             role="tabpanel"
           >
               <div className="school-card-head">
@@ -1111,7 +1130,7 @@ export default function SchoolSettingsPage() {
 
           <section
             className="card-padded school-settings-card school-settings-card--leaders"
-            style={{ display: activeTab === 'leaders' ? 'block' : 'none' }}
+            style={{ display: effectiveTab === 'leaders' ? 'block' : 'none' }}
             role="tabpanel"
           >
             <div className="school-card-head">
@@ -1123,9 +1142,10 @@ export default function SchoolSettingsPage() {
             {renderLeadersPanel()}
           </section>
 
+          {!isPersonal && (
           <section
             className="card-padded school-settings-card"
-            style={{ display: activeTab === 'login' ? 'block' : 'none' }}
+            style={{ display: effectiveTab === 'login' ? 'block' : 'none' }}
             role="tabpanel"
           >
               <div className="school-card-head">
@@ -1162,11 +1182,12 @@ export default function SchoolSettingsPage() {
                 </div>
               )}
           </section>
+          )}
 
           {school.id && (
             <section
               className="card-padded school-settings-card"
-              style={{ display: activeTab === 'branding' ? 'block' : 'none' }}
+              style={{ display: effectiveTab === 'branding' ? 'block' : 'none' }}
               role="tabpanel"
             >
                 <div className="school-card-head">
@@ -1196,16 +1217,16 @@ export default function SchoolSettingsPage() {
 
           {school.id && (
             <section
-              className={`card-padded school-settings-card${activeTab === 'integrations' ? ' school-settings-card--drive' : ''}`}
-              style={{ display: activeTab === 'integrations' ? 'block' : 'none' }}
+              className={`card-padded school-settings-card${effectiveTab === 'integrations' ? ' school-settings-card--drive' : ''}`}
+              style={{ display: effectiveTab === 'integrations' ? 'block' : 'none' }}
               role="tabpanel"
             >
-              <GoogleDriveIntegrationPanel active={activeTab === 'integrations'} />
+              <GoogleDriveIntegrationPanel active={effectiveTab === 'integrations'} />
             </section>
           )}
         </div>
 
-        {activeTab !== 'integrations' ? (
+        {effectiveTab !== 'integrations' ? (
           <div className="school-save-bar">
             <div>
               <strong>{school.name || 'ข้อมูลโรงเรียน'}</strong>
