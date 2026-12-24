@@ -1791,6 +1791,36 @@ async function ensureEvaluationSettings(schoolId: string, kind: EvaluationKind, 
     }
   }
 
+  if (kind === 'activities' && (!data || data.length === 0)) {
+    const legacy = await db.from('evaluation_settings')
+      .select('field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels')
+      .eq('school_id', schoolId)
+      .eq('kind', 'activities')
+      .eq('education_band', '0')
+      .order('sort_order')
+
+    const seedRows = legacy.data && legacy.data.length > 0
+      ? legacy.data.map(row => ({
+        ...row,
+        school_id: schoolId,
+        kind: 'activities' as const,
+        education_band: band,
+      }))
+      : defaults
+
+    const { error: seedError } = await db.from('evaluation_settings')
+      .upsert(seedRows, { onConflict: 'school_id,kind,education_band,field_key' })
+    if (seedError) return { settings: defaultSettingsForKind(kind, educationBand), error: seedError.message }
+
+    const refreshed = await db.from('evaluation_settings')
+      .select('id, kind, field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels, education_band')
+      .eq('school_id', schoolId)
+      .eq('kind', kind)
+      .eq('education_band', band)
+      .order('sort_order')
+    return { settings: (refreshed.data || []).map(row => normalizeEvaluationSetting({ ...(row as EvaluationSetting), kind })), error: refreshed.error?.message ?? null }
+  }
+
   const existingKeys = new Set((data || []).map(row => row.field_key))
   const missing = defaults.filter(row => !existingKeys.has(row.field_key))
   if (missing.length > 0) {
@@ -1881,7 +1911,11 @@ export async function saveEvaluationSetting(id: string, payload: Partial<Pick<Ev
   return { error: error?.message ?? null }
 }
 
-export async function createEvaluationSetting(kind: EvaluationKind, payload: Partial<Pick<EvaluationSetting, 'label' | 'short_label' | 'description' | 'group_label' | 'sort_order' | 'is_active' | 'hours_per_year'>>) {
+export async function createEvaluationSetting(
+  kind: EvaluationKind,
+  payload: Partial<Pick<EvaluationSetting, 'label' | 'short_label' | 'description' | 'group_label' | 'sort_order' | 'is_active' | 'hours_per_year'>>,
+  educationBand?: EducationBand,
+) {
   const session = await requireSchoolSession()
   if (!hasRole(session, ACADEMIC_MANAGE_ROLES)) return { error: 'ไม่มีสิทธิ์' }
   if (!session.schoolId) return { error: 'ยังไม่ได้เลือกโรงเรียน' }
@@ -1909,6 +1943,7 @@ export async function createEvaluationSetting(kind: EvaluationKind, payload: Par
   const row = {
     school_id: session.schoolId,
     kind,
+    education_band: evaluationBandForKind(kind, educationBand),
     field_key: `custom_${kind}_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
     label: normalizedCharacter?.label || label,
     short_label: normalizedCharacter?.short_label || shortLabel,

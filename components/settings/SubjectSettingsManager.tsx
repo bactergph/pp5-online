@@ -33,7 +33,7 @@ import {
 } from '@/app/(shell)/settings/actions'
 import LoadingButton from '@/components/LoadingButton'
 import { useAppAlert } from '@/lib/use-app-alert'
-import { type EvaluationKind, type EvaluationSetting } from '@/lib/evaluation-settings'
+import { EDUCATION_BAND_OPTIONS, type EducationBand, type EvaluationKind, type EvaluationSetting } from '@/lib/evaluation-settings'
 import type { SchoolEducationType } from '@/lib/school-education-type'
 import { defaultSubjectSemester, subjectSemesterTerms, type SubjectSemester } from '@/lib/subject-semester'
 
@@ -349,6 +349,8 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
   const [grid, setGrid] = useState<GridRow[]>(() => Array.from({ length: 12 }, blankRow))
   const [pasteSaving, setPasteSaving] = useState(false)
   const [syncBusy, setSyncBusy] = useState(false)
+  const [activityBand, setActivityBand] = useState<EducationBand>('1')
+  const activityBandIsSecondary = activityBand === '3' || activityBand === '4'
   const validRows = gridToRows(grid, secondary)
   const evaluationKind = activeTab === 'activities' ? 'activities' as const : null
   const currentSettings = evaluationKind ? evaluationSettings[evaluationKind] : []
@@ -392,8 +394,8 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
 
   useEffect(() => {
     if (!evaluationKind) return
-    void loadEvaluationSettings(evaluationKind)
-  }, [evaluationKind])
+    void loadEvaluationSettings(evaluationKind, activityBand)
+  }, [evaluationKind, activityBand])
 
   useEffect(() => {
     if (activeTab !== 'clubs') return
@@ -437,9 +439,9 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
     setLoading(false)
   }
 
-  async function loadEvaluationSettings(kind: EvaluationKind) {
+  async function loadEvaluationSettings(kind: EvaluationKind, band: EducationBand = activityBand) {
     setLoadingSettings(true)
-    const result = await fetchEvaluationSettings(kind)
+    const result = await fetchEvaluationSettings(kind, band)
     setEvaluationSettings(prev => ({ ...prev, [kind]: result.settings }))
     setLoadingSettings(false)
     if (result.error) notify('error', result.error)
@@ -878,17 +880,17 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
       sort_order: Number(fd.get('sort_order') || editingSetting.sort_order),
       is_active: fd.get('is_active') === 'on',
       ...(evaluationKind === 'activities'
-        ? { hours_per_year: Math.max(0, Number(fd.get('hours_per_year') || 0)) * (secondary ? 2 : 1) }
+        ? { hours_per_year: Math.max(0, Number(fd.get('hours_per_year') || 0)) * (activityBandIsSecondary ? 2 : 1) }
         : {}),
     }
     const { error } = editingSetting.id
       ? await saveEvaluationSetting(editingSetting.id, payload)
-      : await createEvaluationSetting(evaluationKind, payload)
+      : await createEvaluationSetting(evaluationKind, payload, activityBand)
     setSettingsSaving(false)
     if (error) { notify('error', error); return }
     notify('success', editingSetting.id ? 'บันทึกการตั้งค่าเรียบร้อย' : 'เพิ่มข้อประเมินเรียบร้อย')
     setEditingSetting(null)
-    await loadEvaluationSettings(evaluationKind)
+    await loadEvaluationSettings(evaluationKind, activityBand)
   }
 
   async function toggleSetting(setting: EvaluationSetting) {
@@ -915,14 +917,15 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
   }
 
   async function handleResetSettings() {
-    if (!evaluationKind || !confirm('คืนค่าการตั้งค่าประเมินแท็บนี้กลับเป็นค่าเริ่มต้น?')) return
+    const bandLabel = EDUCATION_BAND_OPTIONS.find(b => b.value === activityBand)?.label || ''
+    if (!evaluationKind || !confirm(`คืนค่าการตั้งค่ากิจกรรมพัฒนาผู้เรียน (${bandLabel}) กลับเป็นค่าเริ่มต้น?`)) return
     setSettingsSaving(true); clearAlert()
-    const { error } = await resetEvaluationSettings(evaluationKind)
+    const { error } = await resetEvaluationSettings(evaluationKind, activityBand)
     setSettingsSaving(false)
     if (error) { notify('error', error); return }
     notify('success', 'คืนค่าเริ่มต้นเรียบร้อย')
     setEditingSetting(null)
-    await loadEvaluationSettings(evaluationKind)
+    await loadEvaluationSettings(evaluationKind, activityBand)
   }
 
   const catalogSubjects = subjects.filter(subject => {
@@ -1825,12 +1828,12 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
                       <input name="description" defaultValue={editingSetting.description || ''} className="form-input" />
                     </div>
                     <div>
-                      <label className="form-label">{secondary ? 'ชั่วโมง/ภาคเรียน' : 'ชั่วโมง/ปี'}</label>
+                      <label className="form-label">{activityBandIsSecondary ? 'ชั่วโมง/ภาคเรียน' : 'ชั่วโมง/ปี'}</label>
                       <input
                         name="hours_per_year"
                         type="number"
                         min={0}
-                        defaultValue={(editingSetting.hours_per_year ?? 0) / (secondary ? 2 : 1)}
+                        defaultValue={(editingSetting.hours_per_year ?? 0) / (activityBandIsSecondary ? 2 : 1)}
                         className="form-input"
                       />
                     </div>
@@ -1852,16 +1855,30 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
               <div style={{ minWidth: 0 }}>
                 <div className="section-title" style={{ marginBottom: 6 }}>
-                  ตั้งค่า{SETTINGS_TABS.find(tab => tab.id === evaluationKind)?.label}
+                  ตั้งค่า{SETTINGS_TABS.find(tab => tab.id === evaluationKind)?.label} (แยกตามช่วงชั้น)
                 </div>
                 <p style={{ margin: 0, color: 'var(--text-3)', fontSize: 13 }}>
-                  แก้ไขชื่อที่แสดง ลำดับ ชั่วโมงต่อปี เปิด/ปิดรายการ และเพิ่มข้อประเมินของโรงเรียนได้
+                  เลือกช่วงชั้นเพื่อเปิด/ปิดกิจกรรม แก้ไขชื่อ ลำดับ และชั่วโมงเรียนได้อิสระ — มีผลทันทีทั้งหน้าประเมินกิจกรรมพัฒนาผู้เรียนและใบ ปพ.6
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8, flexShrink: 0, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <button type="button" onClick={openAddEvaluationSetting} disabled={settingsSaving} className="btn btn-primary">+ เพิ่มข้อ</button>
-                <button type="button" onClick={handleResetSettings} disabled={settingsSaving} className="btn btn-secondary">คืนค่าเริ่มต้น</button>
+                <button type="button" onClick={handleResetSettings} disabled={settingsSaving} className="btn btn-secondary">คืนค่าเริ่มต้นช่วงชั้นนี้</button>
               </div>
+            </div>
+            <div className="subject-chip-row" role="tablist" aria-label="เลือกช่วงชั้นของกิจกรรมพัฒนาผู้เรียน" style={{ marginBottom: 14 }}>
+              {EDUCATION_BAND_OPTIONS.map(option => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={activityBand === option.value}
+                  className={`subject-chip ${activityBand === option.value ? 'is-active' : ''}`}
+                  onClick={() => setActivityBand(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
             {loadingSettings ? (
               <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-3)' }}>กำลังโหลดการตั้งค่า...</div>
@@ -1872,7 +1889,7 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
                     <tr>
                       <th style={{ width: 54 }}>ลำดับ</th>
                       <th>รายการประเมิน</th>
-                      <th style={{ width: 100 }}>{secondary ? 'ชม./ภาคเรียน' : 'ชม./ปี'}</th>
+                      <th style={{ width: 100 }}>{activityBandIsSecondary ? 'ชม./ภาคเรียน' : 'ชม./ปี'}</th>
                       <th style={{ width: 90 }}>สถานะ</th>
                       <th style={{ width: 180 }}>จัดการ</th>
                     </tr>
@@ -1887,7 +1904,7 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
                             {setting.short_label}{setting.description ? ` · ${setting.description}` : ''}
                           </div>
                         </td>
-                        <td style={{ textAlign: 'center', fontWeight: 700 }}>{(setting.hours_per_year ?? 0) / (secondary ? 2 : 1)}</td>
+                        <td style={{ textAlign: 'center', fontWeight: 700 }}>{(setting.hours_per_year ?? 0) / (activityBandIsSecondary ? 2 : 1)}</td>
                         <td>
                           <span className={`badge ${setting.is_active ? 'badge-success' : 'badge-gray'}`}>
                             {setting.is_active ? 'เปิดใช้' : 'ปิด'}

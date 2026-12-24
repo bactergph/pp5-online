@@ -9,7 +9,6 @@ import type {
   ReportStudent,
   ReportSubject,
 } from '@/app/(shell)/reports/actions'
-import { activityHoursForField } from '@/lib/evaluation-settings'
 import { expandEducationAreaOffice } from '@/lib/education-area-office'
 import { applyThaiFonts, loadImageDataUrl } from '@/lib/jspdf-thai-font'
 import {
@@ -21,6 +20,8 @@ import {
   directorActingPositionLine,
   directorDisplayName,
   directorSchoolLine,
+  viceDirectorDisplayName,
+  viceDirectorPositionLine,
 } from '@/lib/school-director'
 
 const PAGE_W = 210
@@ -46,6 +47,8 @@ export type Pp6PdfOptions = {
   selectedStudentId?: string
   ranked?: boolean
   showGrade?: boolean
+  showHours?: boolean
+  showViceDirector?: boolean
   layout?: Pp6SectionLayout
   fileName?: string
 }
@@ -112,6 +115,44 @@ function pp6SubjectType(subject: ReportSubject) {
 function pp6SubjectWeight(subject: ReportSubject) {
   const credits = Number(subject.subject.credits || 0)
   return credits > 0 ? credits : 1
+}
+
+function pp6SubjectHours(subject: ReportSubject) {
+  const hours = Number(subject.subject.hours_per_year || 0)
+  if (hours > 0) return hours
+  const credits = Number(subject.subject.credits || 0)
+  return credits > 0 ? Math.round(credits * 40) : 40
+}
+
+function pp6SubjectDisplayUnit(subject: ReportSubject, showHours: boolean) {
+  return showHours ? pp6SubjectHours(subject) : pp6SubjectWeight(subject)
+}
+
+function pp6ActiveActivities(data: ReportPayload) {
+  const active = (data.activitySettings || [])
+    .filter(item => item.is_active)
+    .sort((a, b) => a.sort_order - b.sort_order)
+  if (active.length > 0) return active
+  return ACTIVITY_KEYS.map((field_key, index) => ({
+    field_key,
+    label: ACTIVITY_LABELS[index],
+    short_label: ACTIVITY_LABELS[index],
+    sort_order: index + 1,
+    is_active: true,
+    hours_per_year: ACTIVITY_HOURS_FALLBACK[index] ?? 0,
+  }))
+}
+
+function pp6ActivityResult(activityRow: Record<string, unknown> | null, fieldKey: string): string {
+  if (!activityRow) return '-'
+  const direct = activityRow[fieldKey]
+  if (direct !== undefined && direct !== null && String(direct).trim() !== '') return String(direct)
+  const custom = activityRow.custom_results
+  if (custom && typeof custom === 'object') {
+    const val = (custom as Record<string, unknown>)[fieldKey]
+    if (val !== undefined && val !== null && String(val).trim() !== '') return String(val)
+  }
+  return '-'
 }
 
 function pp6TermScore(data: ReportPayload, studentId: string, subjectId: string, term: 1 | 2) {
@@ -265,18 +306,6 @@ function pp6ActivityCode(data: ReportPayload, index: number) {
   return `ก${level}29${String(index + 1).padStart(2, '0')}`
 }
 
-function pp6ActivityLabel(data: ReportPayload, index: number) {
-  const key = ACTIVITY_KEYS[index]
-  const setting = data.activitySettings?.find(item => item.field_key === key)
-  return setting?.label || ACTIVITY_LABELS[index]
-}
-
-function pp6ActivityHours(data: ReportPayload, index: number) {
-  const key = ACTIVITY_KEYS[index]
-  const fallback = ACTIVITY_HOURS_FALLBACK[index] ?? 0
-  return activityHoursForField(data.activitySettings || [], key, fallback)
-}
-
 function setStroke(doc: jsPDF, rgb: [number, number, number], width = 0.35) {
   doc.setDrawColor(...rgb)
   doc.setLineWidth(width)
@@ -407,7 +436,7 @@ function tableLeft(layout: Pp6SectionLayout) {
   return (PAGE_W - tableWidth(layout)) / 2
 }
 
-function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, textNudgeMm: number) {
+function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, textNudgeMm: number, showHours: boolean) {
   const x0 = tableLeft(layout)
   const cols = [...SCORE_COLS_MM]
   const totalW = cols.reduce((a, b) => a + b, 0)
@@ -427,7 +456,7 @@ function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, t
   drawHeaderCell(x, y, widths[1], row1 + row2, 'รหัสวิชา'); x += widths[1]
   drawHeaderCell(x, y, widths[2], row1 + row2, 'ชื่อวิชา'); x += widths[2]
   drawHeaderCell(x, y, widths[3], row1 + row2, 'ประเภท'); x += widths[3]
-  drawHeaderCell(x, y, widths[4], row1 + row2, 'น้ำหนัก'); x += widths[4]
+  drawHeaderCell(x, y, widths[4], row1 + row2, showHours ? 'จำนวนชั่วโมง' : 'น้ำหนัก'); x += widths[4]
 
   const g1 = widths[5] + widths[6]
   const g2 = widths[7] + widths[8]
@@ -454,14 +483,17 @@ async function drawStudentPage(
     term: 0 | 1 | 2
     ranked: boolean
     showGrade: boolean
+    showHours: boolean
+    showViceDirector: boolean
     layout: Pp6SectionLayout
     logoData: string | null
     homeroomSig: string | null
+    academicSig: string | null
     directorSig: string | null
     rankMap: Map<string, number>
   },
 ) {
-  const { data, student, term, ranked, showGrade, layout, logoData, homeroomSig, directorSig, rankMap } = input
+  const { data, student, term, ranked, showGrade, showHours, showViceDirector, layout, logoData, homeroomSig, academicSig, directorSig, rankMap } = input
   const subjects = sortSubjectsByMoeCurriculum(data.subjects || [], item => item.subject, data.classroom?.level)
   const padX = layout.padSideMm
   const contentTop = layout.padTopMm
@@ -510,8 +542,9 @@ async function drawStudentPage(
     baseline: 'middle',
   })
   doc.setFontSize(ptFromCssPx(layout.fontSubPx))
+  const schoolDisplayName = (data.school?.name || '-').trim().replace(/^โรงเรียน\s*/, '')
   doc.text(
-    `โรงเรียน${data.school?.name || '-'} อำเภอ ${data.school?.district || '-'} ${schoolOfficeLine(data)}`,
+    `โรงเรียน${schoolDisplayName || '-'} อำเภอ ${data.school?.district || '-'} ${schoolOfficeLine(data)}`,
     PAGE_W / 2,
     headTop + (layout.schoolLineOffsetYMm ?? 14),
     { align: 'center', baseline: 'middle' },
@@ -561,7 +594,7 @@ async function drawStudentPage(
   y += (layout.studentLineHeightMm ?? 8) + (layout.afterStudentGapMm ?? layout.sectionGapMm)
 
   // score table
-  const header = drawScoreTableHeader(doc, layout, y, cellNudge)
+  const header = drawScoreTableHeader(doc, layout, y, cellNudge, showHours)
   y = header.y
   const rowH = Math.max(px(layout.rowHeightPx), 5.2)
   const tableFont = ptFromCssPx(layout.fontTablePx)
@@ -596,7 +629,7 @@ async function drawStudentPage(
         { text: subject.subject.code || '' },
         { text: subject.subject.name || '', align: 'left', fontSize: nameFont },
         { text: pp6SubjectType(subject) },
-        { text: formatPp6Number(pp6SubjectWeight(subject)) },
+        { text: formatPp6Number(pp6SubjectDisplayUnit(subject, showHours)) },
         { text: formatPp6Number(term1.total) },
         { text: term !== 1 || showGrade ? formatPp6Number(term1.grade, 1) : '', muted: term === 1 && !showGrade },
         { text: term === 1 ? '' : formatPp6Number(term2.total), muted: mutedTerm2 },
@@ -649,11 +682,13 @@ async function drawStudentPage(
 
   y += layout.activityGapTopMm ?? 0
 
-  // activity table — หัวตารางแบบพรีวิว (colspan 2 + ชั่วโมง + ผล)
+  // activity table — แสดงเฉพาะกิจกรรมที่เปิดใช้งานของช่วงชั้นนี้
   const actW = tableWidth(layout)
   const actX = tableLeft(layout)
-  const actH = layout.activityRowHeightMm ?? 6.4
-  const actFont = ptFromCssPx(15)
+  const activeActivities = pp6ActiveActivities(data)
+  const baseActH = layout.activityRowHeightMm ?? 6.4
+  const actH = activeActivities.length > 4 ? Math.max(4.8, (baseActH * 4) / activeActivities.length) : baseActH
+  const actFont = ptFromCssPx(activeActivities.length > 5 ? 13.5 : 15)
   const codeW = 19
   const hoursW = actW * 0.15
   const resultW = actW * 0.15
@@ -664,12 +699,12 @@ async function drawStudentPage(
   y += actH
 
   const activityRow = rowFor(data.evaluations.activities || [], student.id)
-  ACTIVITY_LABELS.forEach((label, index) => {
+  activeActivities.forEach((act, index) => {
     cell(actX, y, codeW, actH, pp6ActivityCode(data, index), { bold: true, fontSize: actFont })
-    cell(actX + codeW, y, nameW, actH, pp6ActivityLabel(data, index) || label, { align: 'left', fontSize: actFont, noFit: true })
-    cell(actX + codeW + nameW, y, hoursW, actH, String(pp6ActivityHours(data, index)), { fontSize: actFont })
+    cell(actX + codeW, y, nameW, actH, act.label, { align: 'left', fontSize: actFont, noFit: true })
+    cell(actX + codeW + nameW, y, hoursW, actH, String(act.hours_per_year ?? 0), { fontSize: actFont })
     cell(actX + codeW + nameW + hoursW, y, resultW, actH,
-      term === 1 ? '' : String(activityRow?.[ACTIVITY_KEYS[index]] || '-'),
+      term === 1 ? '' : pp6ActivityResult(activityRow as Record<string, unknown> | null, act.field_key),
       { fontSize: actFont, muted: term === 1 },
     )
     y += actH
@@ -692,8 +727,8 @@ async function drawStudentPage(
   // bottom grid
   const characterRow = rowForTerm(data.evaluations.character || [], student.id, term)
   const readingRow = rowForTerm(data.evaluations.reading || [], student.id, term)
-  const basicUnits = subjects.filter(s => pp6SubjectType(s) === 'พื้นฐาน').reduce((sum, s) => sum + pp6SubjectWeight(s), 0)
-  const electiveUnits = subjects.filter(s => pp6SubjectType(s) === 'เพิ่มเติม').reduce((sum, s) => sum + pp6SubjectWeight(s), 0)
+  const basicUnits = subjects.filter(s => pp6SubjectType(s) === 'พื้นฐาน').reduce((sum, s) => sum + pp6SubjectDisplayUnit(s, showHours), 0)
+  const electiveUnits = subjects.filter(s => pp6SubjectType(s) === 'เพิ่มเติม').reduce((sum, s) => sum + pp6SubjectDisplayUnit(s, showHours), 0)
 
   const bottomTop = y
   // ตรง CSS: grid 89mm + signatures
@@ -701,11 +736,12 @@ async function drawStudentPage(
   const summaryX = actX
   const sumH = layout.summaryRowHeightMm ?? 6.2
   const sumFont = ptFromCssPx(15)
+  const unitHeading = showHours ? 'จำนวนชั่วโมง' : 'จำนวนหน่วยกิต/น้ำหนัก'
   const summaryRows: Array<{ label: string; value: string; header?: boolean }> = [
     { label: 'สรุปผลการประเมิน', value: '', header: true },
-    { label: 'จำนวนหน่วยกิต/น้ำหนักวิชาพื้นฐานที่ได้', value: term === 1 ? '' : formatPp6Number(basicUnits) },
-    { label: 'จำนวนหน่วยกิต/น้ำหนักวิชาเพิ่มเติมที่ได้', value: term === 1 ? '' : formatPp6Number(electiveUnits) },
-    { label: 'รวมจำนวนหน่วยกิต/น้ำหนักที่ได้', value: term === 1 ? '' : formatPp6Number(basicUnits + electiveUnits) },
+    { label: `${unitHeading}วิชาพื้นฐานที่ได้`, value: term === 1 ? '' : formatPp6Number(basicUnits) },
+    { label: `${unitHeading}วิชาเพิ่มเติมที่ได้`, value: term === 1 ? '' : formatPp6Number(electiveUnits) },
+    { label: `รวม${unitHeading}ที่ได้`, value: term === 1 ? '' : formatPp6Number(basicUnits + electiveUnits) },
     { label: 'การประเมินคุณลักษณะ', value: '', header: true },
     { label: 'ผลการประเมินคุณลักษณะอันพึงประสงค์', value: term === 1 ? '' : levelFromAverage(averageScore(characterRow, CHARACTER_KEYS)) },
     { label: 'ผลการประเมินการอ่าน คิด วิเคราะห์และเขียน', value: term === 1 ? '' : levelFromAverage(averageScore(readingRow, READING_KEYS)) },
@@ -728,7 +764,8 @@ async function drawStudentPage(
   // signatures
   const sigX = summaryX + summaryW + 4
   const sigW = PAGE_W - padX - sigX
-  const sigBlockH = (sy - bottomTop) / 2
+  const sigTiers = showViceDirector ? 3 : 2
+  const sigBlockH = (sy - bottomTop) / sigTiers
   const drawSign = async (
     blockY: number,
     sigUrl: string | null,
@@ -737,8 +774,8 @@ async function drawStudentPage(
     boxX = sigX,
     boxW = sigW,
   ) => {
-    const imgH = 10
-    const imgW = Math.min(28, Math.max(16, boxW - 8))
+    const imgH = showViceDirector ? 7.2 : 10
+    const imgW = Math.min(26, Math.max(16, boxW - 8))
     if (sigUrl) {
       try {
         doc.addImage(sigUrl, 'JPEG', boxX + (boxW - imgW) / 2, blockY, imgW, imgH)
@@ -751,12 +788,14 @@ async function drawStudentPage(
       doc.line(boxX + 2, blockY + imgH, boxX + boxW - 2, blockY + imgH)
     }
     doc.setFont('THSarabunNew', 'normal')
-    const sigFont = ptFromCssPx(16)
+    const sigFont = ptFromCssPx(showViceDirector ? 14.5 : 16)
     doc.setFontSize(sigFont)
     const nameText = fitText(doc, `(${name})`, boxW - 2)
-    doc.text(nameText, boxX + boxW / 2, blockY + imgH + 4.2, { align: 'center' })
+    const nameOffset = showViceDirector ? 3.5 : 4.2
+    const lineStep = showViceDirector ? 3.4 : 4
+    doc.text(nameText, boxX + boxW / 2, blockY + imgH + nameOffset, { align: 'center' })
     lines.forEach((line, i) => {
-      doc.text(line, boxX + boxW / 2, blockY + imgH + 8.5 + i * 4, { align: 'center' })
+      doc.text(fitText(doc, line, boxW + 2), boxX + boxW / 2, blockY + imgH + nameOffset + lineStep + i * lineStep, { align: 'center' })
     })
   }
 
@@ -770,12 +809,27 @@ async function drawStudentPage(
   } else {
     await drawSign(bottomTop, homeroomSig, teachers[0] || '-', ['ครูประจำชั้น'])
   }
-  await drawSign(
-    bottomTop + sigBlockH,
-    directorSig,
-    directorDisplayName(data.school),
-    [directorPos, directorSchoolLine(data.school)].filter(Boolean) as string[],
-  )
+  if (showViceDirector) {
+    await drawSign(
+      bottomTop + sigBlockH,
+      academicSig,
+      viceDirectorDisplayName(data.school),
+      [viceDirectorPositionLine(data.school)],
+    )
+    await drawSign(
+      bottomTop + sigBlockH * 2,
+      directorSig,
+      directorDisplayName(data.school),
+      [directorPos, directorSchoolLine(data.school)].filter(Boolean) as string[],
+    )
+  } else {
+    await drawSign(
+      bottomTop + sigBlockH,
+      directorSig,
+      directorDisplayName(data.school),
+      [directorPos, directorSchoolLine(data.school)].filter(Boolean) as string[],
+    )
+  }
 }
 
 /**
@@ -790,6 +844,8 @@ export async function buildPp6PdfBlob(options: Pp6PdfOptions, buildOptions?: Pp6
   const term = options.term
   const ranked = options.ranked !== false
   const showGrade = options.showGrade !== false
+  const showHours = options.showHours !== false
+  const showViceDirector = options.showViceDirector === true
   const students = options.individual && options.selectedStudentId
     ? data.students.filter(s => s.id === options.selectedStudentId)
     : data.students
@@ -815,9 +871,10 @@ export async function buildPp6PdfBlob(options: Pp6PdfOptions, buildOptions?: Pp6
     drawSecondaryPp6(doc, data, students, term, showGrade, ranked, { logo: logoData, homeroom: null, director: null, terms: termImages })
     return { blob: doc.output('blob'), fileName: (options.fileName || `ปพ.6 มัธยม_${data.classroom?.level}-${data.classroom?.room}_${data.academicYear?.year_be}_ภาค${term || '1-2'}.pdf`).replace(/[\\/:*?"<>|]/g, '-') }
   }
-  const [logoData, homeroomSig, directorSig] = await Promise.all([
+  const [logoData, homeroomSig, academicSig, directorSig] = await Promise.all([
     loadImage(data.school?.logo_url, 160, 0.7),
     loadImage(data.documentSignatures?.homeroom, 220, 0.75),
+    loadImage(data.documentSignatures?.academic_head, 220, 0.75),
     loadImage(data.documentSignatures?.director, 220, 0.75),
   ])
 
@@ -831,9 +888,12 @@ export async function buildPp6PdfBlob(options: Pp6PdfOptions, buildOptions?: Pp6
       term,
       ranked,
       showGrade,
+      showHours,
+      showViceDirector,
       layout,
       logoData,
       homeroomSig,
+      academicSig,
       directorSig,
       rankMap,
     })

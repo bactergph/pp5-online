@@ -11,7 +11,7 @@ export { EDUCATION_BAND_OPTIONS, educationBandFromClassroomLevel } from './chara
 
 export const NON_CHARACTER_EDUCATION_BAND = '0'
 
-const BANDED_EVALUATION_KINDS = new Set<EvaluationKind>(['character', 'reading'])
+const BANDED_EVALUATION_KINDS = new Set<EvaluationKind>(['activities', 'character', 'reading'])
 
 export function isBandedEvaluationKind(kind: EvaluationKind) {
   return BANDED_EVALUATION_KINDS.has(kind)

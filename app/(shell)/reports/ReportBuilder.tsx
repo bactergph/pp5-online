@@ -66,6 +66,8 @@ import {
   directorActingPositionLine,
   directorDisplayName,
   directorSchoolLine,
+  viceDirectorDisplayName,
+  viceDirectorPositionLine,
 } from '@/lib/school-director'
 import { expandEducationAreaOffice } from '@/lib/education-area-office'
 import { enqueueFileExport } from '@/lib/pdf/pdf-export-queue'
@@ -395,6 +397,44 @@ function pp6SubjectType(subject: ReportSubject) {
 function pp6SubjectWeight(subject: ReportSubject) {
   const credits = Number(subject.subject.credits || 0)
   return credits > 0 ? credits : 1
+}
+
+function pp6SubjectHours(subject: ReportSubject) {
+  const hours = Number(subject.subject.hours_per_year || 0)
+  if (hours > 0) return hours
+  const credits = Number(subject.subject.credits || 0)
+  return credits > 0 ? Math.round(credits * 40) : 40
+}
+
+function pp6SubjectDisplayUnit(subject: ReportSubject, showHours: boolean) {
+  return showHours ? pp6SubjectHours(subject) : pp6SubjectWeight(subject)
+}
+
+function pp6ActiveActivities(data: ReportPayload | null) {
+  const active = (data?.activitySettings || [])
+    .filter(item => item.is_active)
+    .sort((a, b) => a.sort_order - b.sort_order)
+  if (active.length > 0) return active
+  return ACTIVITY_KEYS.map((field_key, index) => ({
+    field_key,
+    label: ACTIVITY_LABELS[index],
+    short_label: ACTIVITY_LABELS[index],
+    sort_order: index + 1,
+    is_active: true,
+    hours_per_year: ACTIVITY_HOURS_FALLBACK[index] ?? 0,
+  }))
+}
+
+function pp6ActivityResult(activityRow: Record<string, unknown> | null, fieldKey: string): string {
+  if (!activityRow) return '-'
+  const direct = activityRow[fieldKey]
+  if (direct !== undefined && direct !== null && String(direct).trim() !== '') return String(direct)
+  const custom = activityRow.custom_results
+  if (custom && typeof custom === 'object') {
+    const val = (custom as Record<string, unknown>)[fieldKey]
+    if (val !== undefined && val !== null && String(val).trim() !== '') return String(val)
+  }
+  return '-'
 }
 
 function pp6TermScore(data: ReportPayload | null, studentId: string, subjectId: string, term: 1 | 2) {
@@ -3585,6 +3625,8 @@ function Pp6Page({
   individual,
   ranked,
   showGrade,
+  showHours = true,
+  showViceDirector = false,
 }: {
   data: ReportPayload | null
   term: 1 | 2 | 0
@@ -3592,6 +3634,8 @@ function Pp6Page({
   individual: boolean
   ranked: boolean
   showGrade: boolean
+  showHours?: boolean
+  showViceDirector?: boolean
 }) {
   const layout = usePp6SectionLayout()
   const pageStyle = usePp6PageStyle()
@@ -3602,6 +3646,9 @@ function Pp6Page({
     : data?.students || []
   const rankMap = buildPp6RankMap(data, subjects, term)
   const directorSignPosition = directorActingPositionLine(data?.school)
+  const activeActivities = pp6ActiveActivities(data)
+  const unitHeading = showHours ? 'จำนวนชั่วโมง' : 'จำนวนหน่วยกิต/น้ำหนัก'
+  const schoolDisplayName = (data?.school?.name || '-').trim().replace(/^โรงเรียน\s*/, '') || '-'
 
   return (
     <>
@@ -3612,22 +3659,22 @@ function Pp6Page({
         const readingRow = rowForTerm(data?.evaluations.reading || [], student.id, term)
         const activityRow = rowFor(data?.evaluations.activities || [], student.id)
         const gpa = studentGpa(data, student.id, subjects)
-        const basicUnits = subjects.filter(subject => pp6SubjectType(subject) === 'พื้นฐาน').reduce((sum, subject) => sum + pp6SubjectWeight(subject), 0)
-        const electiveUnits = subjects.filter(subject => pp6SubjectType(subject) === 'เพิ่มเติม').reduce((sum, subject) => sum + pp6SubjectWeight(subject), 0)
+        const basicUnits = subjects.filter(subject => pp6SubjectType(subject) === 'พื้นฐาน').reduce((sum, subject) => sum + pp6SubjectDisplayUnit(subject, showHours), 0)
+        const electiveUnits = subjects.filter(subject => pp6SubjectType(subject) === 'เพิ่มเติม').reduce((sum, subject) => sum + pp6SubjectDisplayUnit(subject, showHours), 0)
         return (
           <section key={student.id} className="report-page pp6-page" style={pageStyle}>
             <div className="pp6-doc-mark">ปพ.6</div>
             <header className="pp6-head">
               <div className="pp6-logo" aria-label="โลโก้โรงเรียน">
                 {data?.school?.logo_url ? (
-                  <Image src={data.school.logo_url} alt={`โลโก้โรงเรียน${data.school.name || ''}`} width={58} height={58} unoptimized />
+                  <Image src={data.school.logo_url} alt={`โลโก้โรงเรียน${schoolDisplayName}`} width={58} height={58} unoptimized />
                 ) : (
-                  <span>{data?.school?.name?.slice(0, 2) || 'รร'}</span>
+                  <span>{schoolDisplayName.slice(0, 2) || 'รร'}</span>
                 )}
               </div>
               <div>
                 <h1>{term === 1 ? 'แบบรายงานความก้าวหน้าการเรียน ภาคเรียนที่ 1' : 'แบบรายงานผลการพัฒนาคุณภาพผู้เรียนรายบุคคล'} <b>ปีการศึกษา</b> {data?.academicYear?.year_be || '-'}</h1>
-                <p><b>โรงเรียน</b>{data?.school?.name || '-'} <b>อำเภอ</b> {data?.school?.district || '-'} {schoolOfficeLine(data)}</p>
+                <p><b>โรงเรียน</b>{schoolDisplayName} <b>อำเภอ</b> {data?.school?.district || '-'} {schoolOfficeLine(data)}</p>
               </div>
             </header>
 
@@ -3658,7 +3705,7 @@ function Pp6Page({
                   <th rowSpan={2}>รหัสวิชา</th>
                   <th rowSpan={2}>ชื่อวิชา</th>
                   <th rowSpan={2}>ประเภท</th>
-                  <th rowSpan={2}>น้ำหนัก</th>
+                  <th rowSpan={2}>{showHours ? 'จำนวนชั่วโมง' : 'น้ำหนัก'}</th>
                   <th colSpan={2}>ภาคเรียนที่ 1</th>
                   <th colSpan={2}>ภาคเรียนที่ 2</th>
                   <th colSpan={2}>ปีการศึกษา</th>
@@ -3700,7 +3747,7 @@ function Pp6Page({
                       <td>{subject.subject.code}</td>
                       <td className="text-left">{subject.subject.name}</td>
                       <td>{pp6SubjectType(subject)}</td>
-                      <td>{formatPp6Number(pp6SubjectWeight(subject))}</td>
+                      <td>{formatPp6Number(pp6SubjectDisplayUnit(subject, showHours))}</td>
                       <td>{formatPp6Number(term1.total)}</td>
                       <td className={term === 1 && !showGrade ? 'pp6-muted-cell' : undefined}>{term !== 1 || showGrade ? formatPp6Number(term1.grade, 1) : ''}</td>
                       <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(term2.total)}</td>
@@ -3734,12 +3781,12 @@ function Pp6Page({
                 </tr>
               </thead>
               <tbody>
-                {ACTIVITY_LABELS.map((label, index) => (
-                  <tr key={label}>
+                {activeActivities.map((act, index) => (
+                  <tr key={act.field_key}>
                     <td>{pp6ActivityCode(data, index)}</td>
-                    <td className="text-left">{pp6ActivityLabel(data, index)}</td>
-                    <td>{pp6ActivityHours(data, index)}</td>
-                    <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : activityRow?.[ACTIVITY_KEYS[index]] || '-'}</td>
+                    <td className="text-left">{act.label}</td>
+                    <td>{act.hours_per_year ?? 0}</td>
+                    <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : pp6ActivityResult(activityRow as Record<string, unknown> | null, act.field_key)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -3758,9 +3805,9 @@ function Pp6Page({
                   <tr><th colSpan={2}>สรุปผลการประเมิน</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td>จำนวนหน่วยกิต/น้ำหนักวิชาพื้นฐานที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(basicUnits)}</td></tr>
-                  <tr><td>จำนวนหน่วยกิต/น้ำหนักวิชาเพิ่มเติมที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(electiveUnits)}</td></tr>
-                  <tr><td>รวมจำนวนหน่วยกิต/น้ำหนักที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(basicUnits + electiveUnits)}</td></tr>
+                  <tr><td>{unitHeading}วิชาพื้นฐานที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(basicUnits)}</td></tr>
+                  <tr><td>{unitHeading}วิชาเพิ่มเติมที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(electiveUnits)}</td></tr>
+                  <tr><td>รวม{unitHeading}ที่ได้</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(basicUnits + electiveUnits)}</td></tr>
                   <tr><th colSpan={2}>การประเมินคุณลักษณะ</th></tr>
                   <tr><td>ผลการประเมินคุณลักษณะอันพึงประสงค์</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : levelFromAverage(averageScore(characterRow, CHARACTER_KEYS))}</td></tr>
                   <tr><td>ผลการประเมินการอ่าน คิด วิเคราะห์และเขียน</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : levelFromAverage(averageScore(readingRow, READING_KEYS))}</td></tr>
@@ -3795,6 +3842,13 @@ function Pp6Page({
                     </div>
                   )
                 })()}
+                {showViceDirector && (
+                  <div>
+                    <PrintSignatureSlot url={data?.documentSignatures?.academic_head} asLine />
+                    <p>({viceDirectorDisplayName(data?.school)})</p>
+                    <span>{viceDirectorPositionLine(data?.school)}</span>
+                  </div>
+                )}
                 <div>
                   <PrintSignatureSlot url={data?.documentSignatures?.director} asLine />
                   <p>({directorDisplayName(data?.school)})</p>
@@ -3841,6 +3895,8 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
   const [pp6Individual, setPp6Individual] = useState(true)
   const [pp6Ranked, setPp6Ranked] = useState(true)
   const [pp6ShowGrade, setPp6ShowGrade] = useState(true)
+  const [pp6ShowHours, setPp6ShowHours] = useState(true)
+  const [pp6ShowViceDirector, setPp6ShowViceDirector] = useState(false)
   const [selectedStudentId, setSelectedStudentId] = useState('')
   const [pp6StudentOptions, setPp6StudentOptions] = useState<ReportPp6StudentOption[]>([])
   /** off | preview=พรีวิว HTML | pdf=พรีวิว jsPDF */
@@ -3896,6 +3952,8 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
     const individualParam = params.get('individual')
     const rankedParam = params.get('ranked')
     const showGradeParam = params.get('showGrade')
+    const showHoursParam = params.get('showHours')
+    const showViceDirectorParam = params.get('showViceDirector')
     if (yearParam) setYearId(yearParam)
     if (levelParam) setLevel(levelParam)
     if (classroomParam) setClassroomId(classroomParam)
@@ -3911,6 +3969,8 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
     if (individualParam !== null) setPp6Individual(individualParam === '1')
     if (rankedParam !== null) setPp6Ranked(rankedParam !== '0')
     if (showGradeParam !== null) setPp6ShowGrade(showGradeParam !== '0')
+    if (showHoursParam !== null) setPp6ShowHours(showHoursParam !== '0')
+    if (showViceDirectorParam !== null) setPp6ShowViceDirector(showViceDirectorParam === '1')
   }, [deepLinkMode, embedMode, init, mode])
 
   const userRole = init?.role || ''
@@ -4329,6 +4389,8 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
         selectedStudentId,
         ranked: pp6Ranked,
         showGrade: pp6ShowGrade,
+        showHours: pp6ShowHours,
+        showViceDirector: pp6ShowViceDirector,
         layout: pp6PrintLayouts.page,
         fileName,
       })
@@ -4538,6 +4600,24 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
                     </label>
                   </div>
                 )}
+                {!isSecondaryClassLevel(level) && (
+                  <>
+                    <div>
+                      <label className="form-label">หน่วยวิชา (ป.1–ป.6)</label>
+                      <label className="report-inline-switch">
+                        <input type="checkbox" checked={pp6ShowHours} onChange={event => setPp6ShowHours(event.target.checked)} />
+                        <span>{pp6ShowHours ? 'แสดงจำนวนชั่วโมง' : 'แสดงน้ำหนัก'}</span>
+                      </label>
+                    </div>
+                    <div>
+                      <label className="form-label">ลงนามรองวิชาการ (ป.1–ป.6)</label>
+                      <label className="report-inline-switch">
+                        <input type="checkbox" checked={pp6ShowViceDirector} onChange={event => setPp6ShowViceDirector(event.target.checked)} />
+                        <span>{pp6ShowViceDirector ? 'เปิดแสดงรองวิชาการ' : 'ปิดรองวิชาการ'}</span>
+                      </label>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -4644,7 +4724,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
             </div>
           </div>
           )}
-          {!printMode && mode === 'pp6' && data && <SharedReportHtmlPreview kind="pp6" scale={scale} options={{data,term:pp6Term,individual:pp6Individual,selectedStudentId,ranked:pp6Ranked,showGrade:pp6ShowGrade,layout:pp6PrintLayouts.page}} />}
+          {!printMode && mode === 'pp6' && data && <SharedReportHtmlPreview kind="pp6" scale={scale} options={{data,term:pp6Term,individual:pp6Individual,selectedStudentId,ranked:pp6Ranked,showGrade:pp6ShowGrade,showHours:pp6ShowHours,showViceDirector:pp6ShowViceDirector,layout:pp6PrintLayouts.page}} />}
           {!printMode && mode === 'pp5-subject' && data && selectedSubject && (
             <Pp5SubjectHtmlPreview
               scale={scale}
@@ -4708,7 +4788,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
                 className={printMode ? 'report-print-zone is-pdf-export' : 'report-print-zone'}
                 style={printMode ? undefined : { transform: `scale(${(embedMode ? 72 : scale) / 100})`, transformOrigin: 'top center' }}
               >
-                <Pp6Page data={data} term={pp6Term} individual={pp6Individual} selectedStudentId={selectedStudentId} ranked={pp6Ranked} showGrade={pp6ShowGrade} />
+                <Pp6Page data={data} term={pp6Term} individual={pp6Individual} selectedStudentId={selectedStudentId} ranked={pp6Ranked} showGrade={pp6ShowGrade} showHours={pp6ShowHours} showViceDirector={pp6ShowViceDirector} />
               </div>
               </Pp6PrintLayoutsProvider>
             ) : (

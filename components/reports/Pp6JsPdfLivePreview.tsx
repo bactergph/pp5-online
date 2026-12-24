@@ -14,6 +14,8 @@ type Props = {
   selectedStudentId: string
   ranked: boolean
   showGrade: boolean
+  showHours?: boolean
+  showViceDirector?: boolean
   layout: Pp6SectionLayout
 }
 
@@ -26,6 +28,8 @@ export default function Pp6JsPdfLivePreview({
   selectedStudentId,
   ranked,
   showGrade,
+  showHours = true,
+  showViceDirector = false,
   layout,
 }: Props) {
   const [url, setUrl] = useState<string | null>(null)
@@ -50,6 +54,8 @@ export default function Pp6JsPdfLivePreview({
             selectedStudentId,
             ranked,
             showGrade,
+            showHours,
+            showViceDirector,
             layout,
           })
           if (gen !== genRef.current) return
@@ -69,7 +75,7 @@ export default function Pp6JsPdfLivePreview({
     }, 220)
 
     return () => window.clearTimeout(timer)
-  }, [open, data, term, individual, selectedStudentId, ranked, showGrade, layout])
+  }, [open, data, term, individual, selectedStudentId, ranked, showGrade, showHours, showViceDirector, layout])
 
   useEffect(() => () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)

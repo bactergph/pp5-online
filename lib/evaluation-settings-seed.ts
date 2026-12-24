@@ -38,9 +38,10 @@ export function buildDefaultEvaluationRows(
 }
 
 export function allDefaultEvaluationRowsForSchool(schoolId: string) {
-  const kinds = ['activities', 'competency'] as const
+  const kinds = ['competency'] as const
   return [
     ...kinds.flatMap(kind => buildDefaultEvaluationRows(schoolId, kind)),
+    ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'activities', band)),
     ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'character', band)),
     ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'reading', band)),
   ]

@@ -82,6 +82,17 @@ async function fetchSettingsForSchool(schoolId: string, kind: EvaluationKind, ed
   }
 
   if (!data?.length) {
+    if (kind === 'activities') {
+      const legacy = await db.from('evaluation_settings')
+        .select('id, kind, field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels, education_band')
+        .eq('school_id', schoolId)
+        .eq('kind', 'activities')
+        .eq('education_band', '0')
+        .order('sort_order')
+      if (!legacy.error && legacy.data?.length) {
+        return { settings: legacy.data.map(row => normalizeEvaluationSetting({ ...(row as EvaluationSetting), kind })), error: null }
+      }
+    }
     return {
       settings: defaultSettingsForKind(kind, educationBand),
       error: null,

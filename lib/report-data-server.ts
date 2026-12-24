@@ -501,11 +501,13 @@ async function loadReadingSettings(
   return (data as DbRow[]).map(row => normalizeReadingSetting(row, band))
 }
 
-async function loadActivitySettings(db: ReturnType<typeof createServerClient>, schoolId: string) {
+async function loadActivitySettings(db: ReturnType<typeof createServerClient>, schoolId: string, classroomLevel?: string | null) {
+  const band = educationBandFromClassroomLevel(classroomLevel || '')
   const { data, error } = await db.from('evaluation_settings')
     .select('field_key, label, short_label, sort_order, is_active, hours_per_year')
     .eq('school_id', schoolId)
     .eq('kind', 'activities')
+    .eq('education_band', band)
     .order('sort_order')
 
   if (error?.message?.includes('hours_per_year')) {
@@ -513,13 +515,29 @@ async function loadActivitySettings(db: ReturnType<typeof createServerClient>, s
       .select('field_key, label, short_label, sort_order, is_active')
       .eq('school_id', schoolId)
       .eq('kind', 'activities')
+      .eq('education_band', band)
       .order('sort_order')
     if (fallback.error || !fallback.data?.length) return defaultActivitySettings()
     return (fallback.data as DbRow[]).map(normalizeActivitySetting)
   }
 
-  if (error || !data?.length) return defaultActivitySettings()
-  return (data as DbRow[]).map(normalizeActivitySetting)
+  if (!error && data?.length) {
+    return (data as DbRow[]).map(normalizeActivitySetting)
+  }
+
+  // Fallback to legacy unbanded ('0') activity settings if this band hasn't been customized yet
+  const legacy = await db.from('evaluation_settings')
+    .select('field_key, label, short_label, sort_order, is_active, hours_per_year')
+    .eq('school_id', schoolId)
+    .eq('kind', 'activities')
+    .eq('education_band', '0')
+    .order('sort_order')
+
+  if (!legacy.error && legacy.data?.length) {
+    return (legacy.data as DbRow[]).map(normalizeActivitySetting)
+  }
+
+  return defaultActivitySettings()
 }
 
 async function loadSubjectGroupHeads(db: ReturnType<typeof createServerClient>, schoolId: string) {
@@ -784,7 +802,7 @@ export async function loadReportDataForAccess(
       academicYearId: params.academicYearId,
       term: params.term,
     }),
-    loadActivitySettings(db, schoolId),
+    loadActivitySettings(db, schoolId, classroomBase.level),
     loadCharacterSettings(db, schoolId, classroomBase.level),
     loadReadingSettings(db, schoolId, classroomBase.level),
     homeroomIds.length > 0
