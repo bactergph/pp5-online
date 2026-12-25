@@ -28,6 +28,7 @@ export const RESERVED_SCHOOL_PATH_SEGMENTS = new Set([
   'sign',
   'schedules',
   'projects',
+  'kindergarten',
   'homeroom',
   'score-config',
   'activity',

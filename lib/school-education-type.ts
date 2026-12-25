@@ -5,7 +5,7 @@ export function filterSchoolMenu<T extends MenuNode>(items: T[], type: SchoolEdu
   if (type !== 'secondary') return items
   return items.flatMap(item => {
     const href = item.href || ''
-    if (href === '/reports/pp5-class' || href.startsWith('/reports/pp5-class/') || href === '/classroom-admin' || href.startsWith('/classroom-admin/') || href === '/export/classroom-admin' || href.startsWith('/export/classroom-admin/')) return []
+    if (href === '/reports/pp5-class' || href.startsWith('/reports/pp5-class/') || href === '/classroom-admin' || href.startsWith('/classroom-admin/') || href === '/export/classroom-admin' || href.startsWith('/export/classroom-admin/') || href === '/kindergarten' || href.startsWith('/kindergarten/')) return []
     if (!item.children) return [item]
     const children = filterSchoolMenu(item.children, type)
     return children.length ? [{ ...item, children } as T] : []

@@ -30,6 +30,7 @@ const protectedPrefixes = [
   '/documents',
   '/sign',
   '/projects',
+  '/kindergarten',
 ]
 
 /** URL เก่าที่ย้ายไปหน้าเอกสารเสนอเซ็นแล้ว */

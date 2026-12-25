@@ -73,6 +73,7 @@ const ICON_BY_PREFIX: Record<string, string> = {
   '/classroom-admin/sign': I.sign,
   '/classroom-admin': I.grid,
   '/projects': I.briefcase,
+  '/kindergarten': I.star,
   '/activity': I.clock,
 }
 
@@ -271,8 +272,31 @@ const FREE_SCHEDULE: NavItem = {
     ]},
   ],
 }
+const KINDERGARTEN_MAIN: NavItem = {
+  href: '/kindergarten',
+  label: 'งานวัดผลอนุบาล',
+  icon: ic(I.star),
+  children: [
+    { href: '/kindergarten/evaluation', label: 'ประเมินพัฒนาการ 4 ด้าน', icon: ic(I.star) },
+    { href: '/kindergarten/report', label: 'รายงานพัฒนาการ (สมุดพกอนุบาล)', icon: ic(I.doc) },
+  ],
+}
+const KINDERGARTEN_PRINT_ONLY: NavItem = {
+  href: '/kindergarten',
+  label: 'งานวัดผลอนุบาล',
+  icon: ic(I.star),
+  children: [
+    { href: '/kindergarten/report', label: 'รายงานพัฒนาการ (สมุดพกอนุบาล)', icon: ic(I.doc) },
+  ],
+}
+const TEACHER_PRIMARY_MAIN: NavItem = {
+  href: '/homeroom',
+  label: 'งานวัดผลประถม',
+  icon: ic(I.book),
+  children: [SCORES, SCORE_CONFIG, ATTENDANCE],
+}
 const PP5_MAIN: NavItem = {
-  href: '/homeroom', label: 'ปพ.5 / ปพ.6', icon: ic(I.book),
+  href: '/homeroom', label: 'งานวัดผลประถม', icon: ic(I.book),
   children: [
     {
       label: 'บันทึกผล',
@@ -300,7 +324,7 @@ const PP5_MAIN: NavItem = {
 }
 const PP5_PRINT_ONLY: NavItem = {
   href: '/export',
-  label: 'ปพ.5 / ปพ.6',
+  label: 'งานวัดผลประถม',
   icon: ic(I.book),
   children: [
     {
@@ -430,7 +454,7 @@ const DISTRICT_NAV: NavSection[] = [
 const ADMIN_NAV: NavSection[] = [
   { items: [DASHBOARD] },
   { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
-  { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'ติดตามและรายงาน', items: [EVAL_SUMMARY, REPORT_STATUS, EXPORT_FULL, ACTIVITY_LOG] },
@@ -440,7 +464,7 @@ const PRINCIPAL_NAV: NavSection[] = [
   { items: [DASHBOARD] },
   { label: 'ภาพรวมโรงเรียน', items: [CLASSROOMS, STUDENTS, EVAL_SUMMARY] },
   { label: 'ตรวจสอบข้อมูล', items: [REPORT_OVERSIGHT] },
-  { label: 'วัดและประเมินผล', items: [PP5_PRINT_ONLY, DOCUMENTS_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_PRINT_ONLY, PP5_PRINT_ONLY, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV, CLASSROOM_ADMIN_SIGN_NAV] },
@@ -450,7 +474,7 @@ const PRINCIPAL_NAV: NavSection[] = [
 const ACADEMIC_HEAD_NAV: NavSection[] = [
   { items: [DASHBOARD] },
   { label: 'ภาพรวมโรงเรียน', items: [CLASSROOMS, STUDENTS, EVAL_SUMMARY] },
-  { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV] },
@@ -459,7 +483,7 @@ const ACADEMIC_HEAD_NAV: NavSection[] = [
 ]
 const TEACHER_NAV: NavSection[] = [
   { items: [DASHBOARD] },
-  { label: 'วัดและประเมินผล', items: [SCORES, SCORE_CONFIG, ATTENDANCE] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, TEACHER_PRIMARY_MAIN] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'นักเรียน', items: [STUDENTS] },
@@ -471,7 +495,7 @@ const HOMEROOM_NAV: NavSection[] = [
   { label: 'งานสอนรายวิชา', items: [SCORES, SCORE_CONFIG, ATTENDANCE] },
   { label: 'นักเรียน', items: [STUDENTS] },
   { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
-  { label: 'วัดและประเมินผล', items: [PP5_MAIN, DOCUMENTS_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, ACTIVITY_LOG] },
@@ -562,7 +586,11 @@ export default function Sidebar({
     const items = section.label === 'วัดและประเมินผล' && secondaryChildren.length
       ? educationType === 'secondary'
         ? [secondaryMenu, ...scopedItems.filter(item => !collect([item]).length)]
-        : [...scopedItems, secondaryMenu]
+        : (() => {
+            const signItems = scopedItems.filter(item => item.href === '/documents/sign')
+            const coreItems = scopedItems.filter(item => item.href !== '/documents/sign')
+            return [...coreItems, secondaryMenu, ...signItems]
+          })()
       : scopedItems
     const icon = section.label?.includes('ตั้งค่า') ? ic(SETTINGS_ICON)
       : section.label === 'วัดและประเมินผล' ? ic(I.book)

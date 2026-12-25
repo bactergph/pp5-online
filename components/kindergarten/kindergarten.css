@@ -1,0 +1,132 @@
+/* Kindergarten Early Childhood Assessment & Report styles — aligned with docs/UI-DESIGN-SYSTEM.md */
+
+.kg-domain-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--ws-line, #bbdfd5);
+  background: linear-gradient(120deg, #ffffff, var(--ws-soft, #e6f5ef));
+}
+
+.kg-domain-tab {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #475569;
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kg-domain-tab:hover {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ws-ink, #0a6257);
+}
+
+.kg-domain-tab.is-active {
+  background: linear-gradient(125deg, var(--ws-color, #087e70), var(--ws-end, #04564d));
+  color: #ffffff;
+  border-color: var(--ws-color, #087e70);
+  box-shadow: 0 4px 10px rgba(8, 126, 112, 0.18);
+}
+
+.kg-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.kg-score-select {
+  min-width: 92px;
+  min-height: 38px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.kg-score-select[data-val='3'] {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.kg-score-select[data-val='2'] {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.kg-score-select[data-val='1'] {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.kg-th-bulk {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ws-line, #bbdfd5);
+  background: #ffffff;
+  color: var(--ws-ink, #0a6257);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kg-th-bulk:hover {
+  background: var(--ws-soft, #e6f5ef);
+}
+
+.kg-report-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.kg-report-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--ws-line, #bbdfd5);
+  background: #ffffff;
+  box-shadow: var(--ws-shadow, 0 2px 10px rgba(15, 23, 42, 0.05));
+}
+
+.kg-preview-frame {
+  width: 100%;
+  height: 78dvh;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  background: #e9eef5;
+}
+
+.kg-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #ffffff;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.05);
+}
+
+@media (max-width: 1024px) {
+  .kg-report-grid {
+    grid-template-columns: 1fr;
+  }
+}
