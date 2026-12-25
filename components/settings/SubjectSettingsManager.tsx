@@ -16,6 +16,7 @@ import {
   fetchEvaluationSettings,
   createEvaluationSetting,
   saveEvaluationSetting,
+  deleteEvaluationSetting,
   resetEvaluationSettings,
   fetchClubSettingsInit,
   saveClub,
@@ -897,7 +898,28 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
     if (!setting.id || !evaluationKind) return
     const { error } = await saveEvaluationSetting(setting.id, { ...setting, is_active: !setting.is_active })
     if (error) { notify('error', error); return }
-    await loadEvaluationSettings(evaluationKind)
+    await loadEvaluationSettings(evaluationKind, activityBand)
+  }
+
+  async function handleDeleteSetting(setting: EvaluationSetting) {
+    if (!setting.id || !evaluationKind) return
+    const bandLabel = EDUCATION_BAND_OPTIONS.find(b => b.value === activityBand)?.label || ''
+    const confirmResult = await Swal.fire({
+      title: `ลบรายการ “${setting.label}”?`,
+      text: `รายการนี้จะถูกลบออกจาก${bandLabel} (คะแนนที่เคยบันทึกไว้แล้วจะไม่ถูกลบ และสามารถกดคืนค่าเริ่มต้นได้)`,
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'ลบรายการ',
+      cancelButtonText: 'ยกเลิก',
+      confirmButtonColor: '#dc2626',
+    })
+    if (!confirmResult.isConfirmed) return
+    setSettingsSaving(true); clearAlert()
+    const { error } = await deleteEvaluationSetting(setting.id)
+    setSettingsSaving(false)
+    if (error) { notify('error', error); return }
+    notify('success', `ลบรายการ “${setting.label}” เรียบร้อย`)
+    await loadEvaluationSettings(evaluationKind, activityBand)
   }
 
   async function moveSetting(setting: EvaluationSetting, direction: -1 | 1) {
@@ -913,7 +935,7 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
     setSettingsSaving(false)
     const error = first.error || second.error
     if (error) { notify('error', error); return }
-    await loadEvaluationSettings(evaluationKind)
+    await loadEvaluationSettings(evaluationKind, activityBand)
   }
 
   async function handleResetSettings() {
@@ -1891,7 +1913,7 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
                       <th>รายการประเมิน</th>
                       <th style={{ width: 100 }}>{activityBandIsSecondary ? 'ชม./ภาคเรียน' : 'ชม./ปี'}</th>
                       <th style={{ width: 90 }}>สถานะ</th>
-                      <th style={{ width: 180 }}>จัดการ</th>
+                      <th style={{ width: 220 }}>จัดการ</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1910,12 +1932,15 @@ export default function SubjectSettingsManager({ mode = 'subjects' }: { mode?: '
                             {setting.is_active ? 'เปิดใช้' : 'ปิด'}
                           </span>
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
                           <button type="button" onClick={() => moveSetting(setting, -1)} disabled={index === 0 || settingsSaving} style={{ color: 'var(--text-3)', fontSize: 13, marginRight: 8, background: 'none', border: 'none', cursor: 'pointer' }}>ขึ้น</button>
                           <button type="button" onClick={() => moveSetting(setting, 1)} disabled={index === displayedSettings.length - 1 || settingsSaving} style={{ color: 'var(--text-3)', fontSize: 13, marginRight: 8, background: 'none', border: 'none', cursor: 'pointer' }}>ลง</button>
                           <button type="button" onClick={() => openEditEvaluationSetting(setting)} style={{ color: 'var(--primary)', fontSize: 13, marginRight: 8, background: 'none', border: 'none', cursor: 'pointer' }}>แก้ไข</button>
-                          <button type="button" onClick={() => toggleSetting(setting)} disabled={settingsSaving} style={{ color: setting.is_active ? '#DC2626' : '#059669', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer' }}>
+                          <button type="button" onClick={() => toggleSetting(setting)} disabled={settingsSaving} style={{ color: setting.is_active ? '#B45309' : '#059669', fontSize: 13, marginRight: 8, background: 'none', border: 'none', cursor: 'pointer' }}>
                             {setting.is_active ? 'ปิด' : 'เปิด'}
+                          </button>
+                          <button type="button" onClick={() => handleDeleteSetting(setting)} disabled={settingsSaving || !setting.id} style={{ color: '#DC2626', fontSize: 13, fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer' }}>
+                            ลบ
                           </button>
                         </td>
                       </tr>

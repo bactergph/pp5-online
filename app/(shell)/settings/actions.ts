@@ -1791,34 +1791,37 @@ async function ensureEvaluationSettings(schoolId: string, kind: EvaluationKind, 
     }
   }
 
-  if (kind === 'activities' && (!data || data.length === 0)) {
-    const legacy = await db.from('evaluation_settings')
-      .select('field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels')
-      .eq('school_id', schoolId)
-      .eq('kind', 'activities')
-      .eq('education_band', '0')
-      .order('sort_order')
+  if (kind === 'activities') {
+    if (!data || data.length === 0) {
+      const legacy = await db.from('evaluation_settings')
+        .select('field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels')
+        .eq('school_id', schoolId)
+        .eq('kind', 'activities')
+        .eq('education_band', '0')
+        .order('sort_order')
 
-    const seedRows = legacy.data && legacy.data.length > 0
-      ? legacy.data.map(row => ({
-        ...row,
-        school_id: schoolId,
-        kind: 'activities' as const,
-        education_band: band,
-      }))
-      : defaults
+      const seedRows: Record<string, unknown>[] = legacy.data && legacy.data.length > 0
+        ? legacy.data.map(row => ({
+          ...row,
+          school_id: schoolId,
+          kind: 'activities',
+          education_band: band,
+        }))
+        : defaults
 
-    const { error: seedError } = await db.from('evaluation_settings')
-      .upsert(seedRows, { onConflict: 'school_id,kind,education_band,field_key' })
-    if (seedError) return { settings: defaultSettingsForKind(kind, educationBand), error: seedError.message }
+      const { error: seedError } = await db.from('evaluation_settings')
+        .upsert(seedRows, { onConflict: 'school_id,kind,education_band,field_key' })
+      if (seedError) return { settings: defaultSettingsForKind(kind, educationBand), error: seedError.message }
 
-    const refreshed = await db.from('evaluation_settings')
-      .select('id, kind, field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels, education_band')
-      .eq('school_id', schoolId)
-      .eq('kind', kind)
-      .eq('education_band', band)
-      .order('sort_order')
-    return { settings: (refreshed.data || []).map(row => normalizeEvaluationSetting({ ...(row as EvaluationSetting), kind })), error: refreshed.error?.message ?? null }
+      const refreshed = await db.from('evaluation_settings')
+        .select('id, kind, field_key, label, short_label, description, group_label, sort_order, is_active, score_type, max_score, is_required, hours_per_year, rubric_levels, education_band')
+        .eq('school_id', schoolId)
+        .eq('kind', kind)
+        .eq('education_band', band)
+        .order('sort_order')
+      return { settings: (refreshed.data || []).map(row => normalizeEvaluationSetting({ ...(row as EvaluationSetting), kind })), error: refreshed.error?.message ?? null }
+    }
+    return { settings: data.map(row => normalizeEvaluationSetting({ ...(row as EvaluationSetting), kind })), error: null }
   }
 
   const existingKeys = new Set((data || []).map(row => row.field_key))
@@ -1973,6 +1976,55 @@ export async function createEvaluationSetting(
       targetLabel: label,
       description: `เพิ่มข้อประเมิน ${label}`,
       metadata: { kind, fieldKey: row.field_key },
+    })
+  }
+
+  return { error: error?.message ?? null }
+}
+
+export async function deleteEvaluationSetting(id: string) {
+  const session = await requireSchoolSession()
+  if (!hasRole(session, ACADEMIC_MANAGE_ROLES)) return { error: 'ไม่มีสิทธิ์' }
+  if (!session.schoolId) return { error: 'ยังไม่ได้เลือกโรงเรียน' }
+  if (!id) return { error: 'ไม่พบรายการที่ต้องการลบ' }
+
+  const db = createServerClient()
+  const { data: target, error: loadErr } = await db.from('evaluation_settings')
+    .select('id, kind, field_key, label, education_band')
+    .eq('id', id)
+    .eq('school_id', session.schoolId)
+    .maybeSingle()
+
+  if (loadErr) return { error: loadErr.message }
+  if (!target) return { error: 'ไม่พบรายการตั้งค่านี้' }
+
+  if (target.kind === 'activities') {
+    const { count } = await db.from('evaluation_settings')
+      .select('id', { count: 'exact', head: true })
+      .eq('school_id', session.schoolId)
+      .eq('kind', 'activities')
+      .eq('education_band', target.education_band || '0')
+    if ((count ?? 0) <= 1) {
+      return { error: 'ต้องเหลือรายการกิจกรรมอย่างน้อย 1 รายการในช่วงชั้นนี้ (หากไม่ต้องการใช้สามารถกด "ปิด" ได้)' }
+    }
+  }
+
+  const { error } = await db.from('evaluation_settings')
+    .delete()
+    .eq('id', id)
+    .eq('school_id', session.schoolId)
+
+  if (!error) {
+    await logActivity({
+      actor: session,
+      schoolId: session.schoolId,
+      action: 'delete',
+      module: 'evaluation_settings',
+      targetType: 'evaluation_setting',
+      targetId: id,
+      targetLabel: String(target.label || ''),
+      description: `ลบรายการตั้งค่าประเมิน ${target.label}`,
+      metadata: { kind: target.kind, fieldKey: target.field_key, educationBand: target.education_band ?? null },
     })
   }
 
