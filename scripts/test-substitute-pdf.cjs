@@ -42,6 +42,24 @@ async function test(){
     assert.ok(events.every(e=>e.y<=doc.internal.pageSize.getHeight()-8))
     await save(name,result)
   }
+  {
+    const split=await buildPdf({
+      ...base,
+      bandSigners,
+      splitByBand:true,
+      entries:[
+        {absent_teacher_id:'absent',period:3,room_label:'ป.5/2',subject_label:'ภาษาอังกฤษ',substitute_teacher_id:'cover',leave_type:'ลาป่วย',note:null},
+        {absent_teacher_id:'absent',period:4,room_label:'ป.6/1',subject_label:'ภาษาอังกฤษ',substitute_teacher_id:'cover',leave_type:'ลาป่วย',note:null},
+        {absent_teacher_id:'second',period:4,room_label:'ม.3/1',subject_label:'ชุมนุม',substitute_teacher_id:'cover',leave_type:'ลาป่วย',note:null},
+      ],
+    })
+    assert.equal(split.doc.getNumberOfPages(),2,'splitByBand puts ป.4-6 and ม.1-3 on separate pages')
+    assert.deepEqual(split.events.filter(e=>e.page===1&&e.text.startsWith('วิชาการช่วงชั้น ')).map(e=>e.text),['วิชาการช่วงชั้น ป.4-6'])
+    assert.deepEqual(split.events.filter(e=>e.page===2&&e.text.startsWith('วิชาการช่วงชั้น ')).map(e=>e.text),['วิชาการช่วงชั้น ม.1-3'])
+    assert.ok(split.events.some(e=>e.page===1&&e.text.includes('ครูที่ลา 1 คน')))
+    assert.ok(split.events.some(e=>e.page===2&&e.text.includes('ครูที่ลา 1 คน')))
+    await save('split-by-band',split.result)
+  }
   const coverage=await buildCoveragePdf({...base,bandSigners,document:{band:'primary-upper',date:base.date,absent:[{name:'ครูทดสอบ'}],rows:[{roomLabel:'ป.4/1',teacherName:'ครูดูแล'}]}})
   assert.deepEqual(coverage.events.filter(e=>e.text.startsWith('วิชาการช่วงชั้น')).map(e=>e.text),['วิชาการช่วงชั้น ป.4-6'])
   await save('coverage-band',coverage.result)

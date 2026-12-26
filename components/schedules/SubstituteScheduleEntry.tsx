@@ -8,9 +8,10 @@ import {currentScheduleSemester,periodTimeLabel,type PeriodTimeRow} from '@/lib/
 import {indexSubstituteAvailability,teachingPeriodCount,validateSubstituteRoster,SUBSTITUTE_LEAVE_TYPES,type SubstituteRosterEntry as Entry,type SubstituteBusy} from '@/lib/substitute-roster'
 import {directorDisplayName} from '@/lib/school-director'
 import {buildSubstitutePdf} from '@/lib/jspdf-substitute'
+import {roomBands} from '@/lib/academic-bands'
 import AppAlertModal from '@/components/AppAlertModal'
 import TeacherOptions from '@/components/teachers/TeacherOptions'
-import { classLevelRank, teacherGroups, teacherListName } from '@/lib/teacher-order'
+import { classBand, classLevelRank, teacherGroups, teacherListName } from '@/lib/teacher-order'
 import SubstituteSavedHistory from './SubstituteSavedHistory'
 import ClassroomCoverageDesk from './ClassroomCoverageDesk'
 import {substituteDocumentNames} from '@/lib/substitute-document-model'
@@ -146,11 +147,19 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
       const [context,day]=await Promise.all([
         fetchSubstitutePdfContext(),fetchSubstituteDay(pdfDate,year,Number(term),true),
       ])
-      const rows=record&&!wholeDay?day.entries.filter(row=>row.absent_teacher_id===record.absentId):day.entries
+      const rows=record&&!wholeDay
+        ? day.entries.filter(row=>row.absent_teacher_id===record.absentId)
+        : record&&wholeDay
+          ? (() => {
+              const targetBands = roomBands(record.entries)
+              const filtered = day.entries.filter(row => targetBands.has(classBand(row.room_label)?.id))
+              return filtered.length ? filtered : day.entries
+            })()
+          : day.entries
       const result=await buildSubstitutePdf({
         schoolName:context.school?.name||'โรงเรียน',logoUrl:context.school?.logo_url,date:pdfDate,
         year:years.find(row=>row.id===year)?.year_be||0,term,academicHead:context.academicHead,
-        director:directorDisplayName(context.school,''),bandSigners:context.bandSigners,times:day.period_times??[],teachers,
+        director:directorDisplayName(context.school,''),bandSigners:context.bandSigners,splitByBand:true,times:day.period_times??[],teachers,
         note:day.day?.note,teacherNames:substituteDocumentNames(rows,{...names,...historyNames,...day.teacher_names}),entries:rows,
       })
       const url=URL.createObjectURL(result.blob),link=document.createElement('a')
@@ -209,7 +218,7 @@ function SubstitutePeriodDesk({onCoverage}:{onCoverage:(scope:{year:string;term:
         </div>
       </div>
       <label className="sub-document-footer-note">หมายเหตุท้ายเอกสาร (ใช้ร่วมกันทั้งวัน)<textarea aria-label="หมายเหตุท้ายเอกสาร" value={footerNote} rows={3} maxLength={2000} disabled={blocked} onChange={e=>{setFooterNote(e.target.value);setDirty(true)}} placeholder="เช่น คาบคอมพิวเตอร์และคาบว่ายน้ำสอนตามปกติ" style={{width:'100%'}}/></label>
-      <footer className="sub-roster-footer"><div><strong>{dirty?'ร่างนี้ยังไม่บันทึก':original.length?'ข้อมูลที่บันทึกแล้ว':'ยังไม่มีคาบในร่าง'}</strong><small>{date?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',timeZone:'Asia/Bangkok'}).format(new Date(date+'T12:00:00+07:00'))+' · ':''}{entries.length} คาบ · {entries.length?(unassigned.length?`รอครู ${unassigned.length} คาบ`:'กำหนดครูครบแล้ว'):dirty&&original.length?'รอยืนยันลบรายการทั้งหมด':'ยังไม่เพิ่มรายการ'}{conflicts.length?` · มีข้อสังเกต ${conflicts.length} คาบ`:''}</small></div><div className="sub-roster-actions"><button type="button" className="sub-editor-cancel" disabled={blocked} onClick={cancelEdit}>{dirty?'ยกเลิกการแก้ไข':'ปิด'}</button><button type="button" className="sub-editor-pdf" disabled={blocked||dirty||!original.length} onClick={()=>void pdf()}><FiDownload aria-hidden="true"/>PDF ทั้งวัน</button><button type="button" className="sub-roster-primary" disabled={blocked||(!entries.length&&!original.length)} onClick={prepareSave}><FiSave aria-hidden="true"/>{working.startsWith('กำลังบันทึก')?'กำลังบันทึก…':'บันทึกทั้งหมด'}</button></div></footer>
+      <footer className="sub-roster-footer"><div><strong>{dirty?'ร่างนี้ยังไม่บันทึก':original.length?'ข้อมูลที่บันทึกแล้ว':'ยังไม่มีคาบในร่าง'}</strong><small>{date?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',timeZone:'Asia/Bangkok'}).format(new Date(date+'T12:00:00+07:00'))+' · ':''}{entries.length} คาบ · {entries.length?(unassigned.length?`รอครู ${unassigned.length} คาบ`:'กำหนดครูครบแล้ว'):dirty&&original.length?'รอยืนยันลบรายการทั้งหมด':'ยังไม่เพิ่มรายการ'}{conflicts.length?` · มีข้อสังเกต ${conflicts.length} คาบ`:''}</small></div><div className="sub-roster-actions"><button type="button" className="sub-editor-cancel" disabled={blocked} onClick={cancelEdit}>{dirty?'ยกเลิกการแก้ไข':'ปิด'}</button><button type="button" className="sub-editor-pdf" disabled={blocked||dirty||!original.length} onClick={()=>void pdf()}><FiDownload aria-hidden="true"/>PDF แยกช่วงชั้น</button><button type="button" className="sub-roster-primary" disabled={blocked||(!entries.length&&!original.length)} onClick={prepareSave}><FiSave aria-hidden="true"/>{working.startsWith('กำลังบันทึก')?'กำลังบันทึก…':'บันทึกทั้งหมด'}</button></div></footer>
     </section>}
     {download&&<div className="sub-desk-download" role="status"><FiDownload aria-hidden="true"/><div><strong>PDF พร้อมดาวน์โหลด</strong><p>{download.fileName}</p></div><a href={download.url} download={download.fileName}>ดาวน์โหลดอีกครั้ง</a></div>}
     <SubstituteSavedHistory year={year} term={Number(term)} revision={historyRevision} disabled={blocked||dirty} pdfDisabled={!!working||!year} unsavedChanges={dirty} names={names} onEdit={editSaved} onPdf={(record,teacherNames)=>void pdf(record,teacherNames)} onPdfDay={(record,teacherNames)=>void pdf(record,teacherNames,true)} onDelete={setSavedDeletion}/>

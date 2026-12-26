@@ -1,6 +1,7 @@
 import {appendDocumentNote} from './jspdf-document-note'
 import {roomBands, type BandSigner} from './academic-bands'
 import {substituteSignatures} from './jspdf-substitute-signers'
+import {classBand} from './teacher-order'
 import {levelPeriodTimes,hasPeriodProfiles} from '@/lib/schedule-period-profiles'
 import {scheduleSchoolName} from '@/lib/schedule-school-name'
 import {jsPDF} from 'jspdf'
@@ -10,13 +11,41 @@ import {periodTimeLabel,type PeriodTimeRow} from '@/lib/schedule-helpers'
 
 export type SubstitutePdfInput={
   bandSigners?: BandSigner[]
+  splitByBand?: boolean
   schoolName:string;logoUrl?:string|null;date:string;year:number;term:string
   note?:string|null;academicHead:string;director:string;times:PeriodTimeRow[]
   teachers:{id:string;prefix:string;full_name:string}[];teacherNames?:Record<string,string>
   entries:{absent_teacher_id:string;period:number;room_label:string|null;subject_label:string|null;substitute_teacher_id:string|null;leave_type:string;note:string|null}[]
 }
 
-/** One daily table, grouped by absent teacher. Long documents continue safely. */
+const BAND_ORDER = ['kindergarten', 'primary-lower', 'primary-upper', 'secondary-lower', 'secondary-upper', 'other'] as const
+
+type BandSection = {
+  id: string
+  label: string | null
+  entries: SubstitutePdfInput['entries']
+}
+
+function partitionByBand(entries: SubstitutePdfInput['entries'], splitByBand: boolean): BandSection[] {
+  if (!splitByBand) return [{ id: 'all', label: null, entries }]
+  const groups = new Map<string, { label: string | null; entries: SubstitutePdfInput['entries'] }>()
+  for (const entry of entries) {
+    const band = classBand(entry.room_label)
+    const id = band?.id || 'other'
+    const current = groups.get(id) || { label: band?.label || null, entries: [] }
+    current.entries.push(entry)
+    groups.set(id, current)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => {
+      const ia = BAND_ORDER.indexOf(a as (typeof BAND_ORDER)[number])
+      const ib = BAND_ORDER.indexOf(b as (typeof BAND_ORDER)[number])
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib)
+    })
+    .map(([id, value]) => ({ id, label: value.label, entries: value.entries }))
+}
+
+/** Daily substitute teaching table. When splitByBand is true, each grade band gets its own page(s) and band signer. */
 export async function buildSubstitutePdf(input:SubstitutePdfInput){
   if(!input.entries.length)throw Error('ยังไม่มีรายการสอนแทนที่บันทึกไว้')
   const doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true})
@@ -26,15 +55,20 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
   const names=new Map([...input.teachers.map(t=>[t.id,`${t.prefix||''}${t.full_name}`] as const),...Object.entries(input.teacherNames||{})])
   const date=new Intl.DateTimeFormat('th-TH',{dateStyle:'long',timeZone:'Asia/Bangkok'}).format(new Date(input.date+'T12:00:00+07:00'))
   const width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight(),margin=14,content=width-margin*2
-  const drawnHeaders=new Set<number>()
-  const teacherIds=[...new Set(input.entries.map(entry=>entry.absent_teacher_id))].sort((a,b)=>(names.get(a)||'').localeCompare(names.get(b)||'','th'))
   const text=(value:string|string[],x:number,y:number,size=16,bold=false,center=false)=>{
     doc.setFont('THSarabunNew',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(0)
     doc.text(value,x,y,{align:center?'center':'left',lineHeightFactor:1.15})
   }
-  {
+  const sections = partitionByBand(input.entries, Boolean(input.splitByBand))
+  const allTeacherIds=[...new Set(input.entries.map(entry=>entry.absent_teacher_id))].sort((a,b)=>(names.get(a)||'').localeCompare(names.get(b)||'','th'))
+
+  for(let sectionIndex=0; sectionIndex<sections.length; sectionIndex++){
+    if(sectionIndex>0)doc.addPage()
+    const section=sections[sectionIndex]
+    const drawnHeaders=new Set<number>()
+    const teacherIds=[...new Set(section.entries.map(entry=>entry.absent_teacher_id))].sort((a,b)=>(names.get(a)||'').localeCompare(names.get(b)||'','th'))
     const clockLabel=(entry:SubstitutePdfInput['entries'][number])=>periodTimeLabel(levelPeriodTimes(input.times,entry.room_label||''),entry.period)
-    const entries=[...input.entries].sort((a,b)=>teacherIds.indexOf(a.absent_teacher_id)-teacherIds.indexOf(b.absent_teacher_id)||(hasPeriodProfiles(input.times)?clockLabel(a).localeCompare(clockLabel(b)):a.period-b.period)||(a.room_label||'').localeCompare(b.room_label||'','th'))
+    const entries=[...section.entries].sort((a,b)=>teacherIds.indexOf(a.absent_teacher_id)-teacherIds.indexOf(b.absent_teacher_id)||(hasPeriodProfiles(input.times)?clockLabel(a).localeCompare(clockLabel(b)):a.period-b.period)||(a.room_label||'').localeCompare(b.room_label||'','th'))
     const detailWeights=[43,12,27,23,49,48,38,29]
     const detailSum=detailWeights.reduce((sum,value)=>sum+value,0)
     const widths=detailWeights.map(value=>value/detailSum*content)
@@ -47,13 +81,14 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
     const teacherY=titleY+16,tableTop=teacherY+teacherLines.length*6+4
     const signatures=await substituteSignatures(doc,input,roomBands(entries),date)
     const bodyBottom=height-15-signatures.height
+    const titleLine=section.label?`บันทึกการจัดครูเข้าสอนแทน (ช่วงชั้น${section.label})`:'บันทึกการจัดครูเข้าสอนแทน'
     const drawHeader=()=>{
       const page=doc.getCurrentPageInfo().pageNumber
       if(drawnHeaders.has(page))return
       drawnHeaders.add(page)
       if(logo)doc.addImage(logo,'JPEG',margin,9,14,14)
       text(schoolLines,width/2,schoolY,18,true,true)
-      text('บันทึกการจัดครูเข้าสอนแทน',width/2,titleY,18,true,true)
+      text(titleLine,width/2,titleY,18,true,true)
       text(`ประจำวันที่ ${date}     ภาคเรียนที่ ${input.term} ปีการศึกษา ${input.year}`,width/2,titleY+7,15,false,true)
       doc.setDrawColor(65);doc.setLineWidth(0.25);doc.line(margin,titleY+11,width-margin,titleY+11)
       text(teacherLines,margin,teacherY,15,true)
@@ -92,6 +127,7 @@ export async function buildSubstitutePdf(input:SubstitutePdfInput){
     doc.setPage(page)
     text(`หน้า ${page} / ${doc.getNumberOfPages()}`,width-margin-15,height-8,11)
   }
-  const teacherLabel=teacherIds.length===1?`-${names.get(teacherIds[0])||'ครูเจ้าของคาบ'}`:'-ทั้งหมด'
+  const bandSuffix = sections.length === 1 && sections[0].label ? `-${sections[0].label}` : ''
+  const teacherLabel=allTeacherIds.length===1?`-${names.get(allTeacherIds[0])||'ครูเจ้าของคาบ'}`:bandSuffix||'-ทั้งหมด'
   return {blob:doc.output('blob'),fileName:`บันทึกการสอนแทน-${input.date}${teacherLabel}.pdf`.replace(/[\\/:*?"<>|]/g,'-')}
 }
