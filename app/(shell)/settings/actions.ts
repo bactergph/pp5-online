@@ -1982,6 +1982,48 @@ export async function createEvaluationSetting(
   return { error: error?.message ?? null }
 }
 
+async function detachUnusedScheduleActivities(
+  db: ReturnType<typeof createServerClient>,
+  settingIds: string[],
+  labelForError?: string,
+): Promise<{ error: string | null }> {
+  if (settingIds.length === 0) return { error: null }
+
+  const { data: schedRows, error: schedErr } = await db.from('class_schedule_activities')
+    .select('id')
+    .in('evaluation_setting_id', settingIds)
+
+  if (schedErr) {
+    // Ignore if schedule table does not exist in older schemas
+    if (schedErr.code === 'PGRST205' || schedErr.code === '42P01') return { error: null }
+    return { error: schedErr.message }
+  }
+
+  const activityIds = (schedRows || []).map(row => String(row.id))
+  if (activityIds.length === 0) return { error: null }
+
+  const { count: slotCount, error: slotErr } = await db.from('class_schedule_slots')
+    .select('id', { count: 'exact', head: true })
+    .in('activity_id', activityIds)
+
+  if (slotErr && slotErr.code !== 'PGRST205' && slotErr.code !== '42P01') {
+    return { error: slotErr.message }
+  }
+
+  if ((slotCount ?? 0) > 0) {
+    const nameText = labelForError ? ` “${labelForError}”` : ''
+    return {
+      error: `ไม่สามารถลบกิจกรรม${nameText} ได้ เนื่องจากมีการจัดลงในตารางเรียนแล้ว ${slotCount} คาบ กรุณาลบออกจากตารางเรียนก่อน หรือกด “ปิด” แทน`,
+    }
+  }
+
+  const { error: delSchedErr } = await db.from('class_schedule_activities')
+    .delete()
+    .in('id', activityIds)
+
+  return { error: delSchedErr?.message ?? null }
+}
+
 export async function deleteEvaluationSetting(id: string) {
   const session = await requireSchoolSession()
   if (!hasRole(session, ACADEMIC_MANAGE_ROLES)) return { error: 'ไม่มีสิทธิ์' }
@@ -2007,6 +2049,9 @@ export async function deleteEvaluationSetting(id: string) {
     if ((count ?? 0) <= 1) {
       return { error: 'ต้องเหลือรายการกิจกรรมอย่างน้อย 1 รายการในช่วงชั้นนี้ (หากไม่ต้องการใช้สามารถกด "ปิด" ได้)' }
     }
+
+    const detach = await detachUnusedScheduleActivities(db, [id], String(target.label || ''))
+    if (detach.error) return { error: detach.error }
   }
 
   const { error } = await db.from('evaluation_settings')
@@ -2367,6 +2412,16 @@ export async function resetEvaluationSettings(kind: EvaluationKind, educationBan
 
   const band = evaluationBandForKind(kind, educationBand)
   const db = createServerClient()
+  if (kind === 'activities') {
+    const { data: existingRows } = await db.from('evaluation_settings')
+      .select('id')
+      .eq('school_id', session.schoolId)
+      .eq('kind', kind)
+      .eq('education_band', band)
+    const ids = (existingRows || []).map(row => String(row.id))
+    const detach = await detachUnusedScheduleActivities(db, ids)
+    if (detach.error) return { error: detach.error }
+  }
   const { error: deleteError } = await db.from('evaluation_settings')
     .delete()
     .eq('school_id', session.schoolId)
