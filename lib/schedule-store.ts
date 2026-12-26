@@ -95,7 +95,7 @@ export async function loadSchedule(schoolId: string | null, yearId: string, seme
   // before starting the school's activity, timetable and teacher reads.
   const [subjects, activities, slots, teachers] = await Promise.all([
     readSubjects(),
-    readAll(db.from('class_schedule_activities').select('id,classroom_id,evaluation_setting_id,teacher_id,weekly_periods,evaluation_settings(label,short_label,is_active,sort_order)').in('classroom_id', ids).eq('academic_year_id', yearId).order('id')),
+    readAll(db.from('class_schedule_activities').select('id,classroom_id,evaluation_setting_id,teacher_id,weekly_periods,evaluation_settings(label,short_label,is_active,sort_order,education_band)').in('classroom_id', ids).eq('academic_year_id', yearId).order('id')),
     readTermSlots(ids, yearId, semester),
     readAll(db.from('users').select('id,prefix,full_name').eq('school_id', schoolId).order('id')),
   ])
@@ -134,9 +134,10 @@ export async function loadSchedule(schoolId: string | null, yearId: string, seme
   for (const row of activities.data || []) {
     const a = Array.isArray(row.evaluation_settings) ? row.evaluation_settings[0] : row.evaluation_settings
     const name = row.evaluation_setting_id ? a?.label || a?.short_label || '' : LEARNER_DEVELOPMENT_NAME
+    const isCanonicalBand = !a?.education_band || a.education_band === '0'
     lessons.push({ id: `activity:${row.id}`, classroomId: row.classroom_id, teacherId: row.teacher_id, count: 0,
       label: `${labels.get(row.classroom_id)} · ${name}`, subjectId: row.evaluation_setting_id || LEARNER_DEVELOPMENT_KEY, code: '',
-      teacherOptional: true, selectable: !!row.evaluation_setting_id && !!a?.is_active, name, teacherName: names.get(row.teacher_id) || '', activity: true })
+      teacherOptional: true, selectable: !!row.evaluation_setting_id && !!a?.is_active && isCanonicalBand, name, teacherName: names.get(row.teacher_id) || '', activity: true })
   }
   const planResult = await db.from('schedule_plans').select('config').eq('school_id',schoolId).eq('academic_year_id',yearId).eq('semester',semester).maybeSingle()
   if (planResult.error && !['42P01','PGRST205'].includes(planResult.error.code)) throw new Error(planResult.error.message)

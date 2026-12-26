@@ -39,8 +39,14 @@ export function buildDefaultEvaluationRows(
 
 export function allDefaultEvaluationRowsForSchool(schoolId: string) {
   const kinds = ['competency'] as const
+  const timetableActivities = EVALUATION_DEFAULT_SETTINGS.activities.map(setting => ({
+    ...setting,
+    school_id: schoolId,
+    education_band: '0',
+  }))
   return [
     ...kinds.flatMap(kind => buildDefaultEvaluationRows(schoolId, kind)),
+    ...timetableActivities,
     ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'activities', band)),
     ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'character', band)),
     ...ALL_BANDS.flatMap(band => buildDefaultEvaluationRows(schoolId, 'reading', band)),

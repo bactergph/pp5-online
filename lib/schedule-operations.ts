@@ -246,7 +246,7 @@ export async function activityOptions(year: string, roomId: string, semester = 1
   requireScheduleClass(ctx.data, roomId)
   const db = createServerClient()
   const [settings, teachers, offerings] = await Promise.all([
-    db.from('evaluation_settings').select('id,label,hours_per_year').eq('school_id', ctx.session.schoolId!).eq('kind', 'activities').eq('is_active', true).order('sort_order'),
+    db.from('evaluation_settings').select('id,label,hours_per_year').eq('school_id', ctx.session.schoolId!).eq('kind', 'activities').eq('education_band', '0').eq('is_active', true).order('sort_order'),
     db.from('users').select('id,prefix,full_name').eq('school_id', ctx.session.schoolId!).eq('is_active', true).in('role', [...SCHEDULE_TEACHING_ROLES]).order('full_name'),
     db.from('class_schedule_activities').select('id,evaluation_setting_id,teacher_id,weekly_periods').eq('classroom_id', roomId).eq('academic_year_id', year),
   ])

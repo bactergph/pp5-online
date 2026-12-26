@@ -66,11 +66,26 @@ export type DraftPreview = {
 }
 export type ActivityName={id:string;label:string;short_label:string;weeklyPeriods:number}
 async function readActivityCatalog(db:ReturnType<typeof createServerClient>,schoolId:string):Promise<ActivityName[]>{
- const query=(columns:string)=>db.from('evaluation_settings').select(columns).eq('school_id',schoolId).eq('kind','activities').eq('is_active',true).order('sort_order')
- let result=await query('id,label,short_label,schedule_weekly_periods')
- if(result.error&&/schedule_weekly_periods/.test(result.error.message))result=await query('id,label,short_label')
+ const query=(columns:string,bandOnly:boolean)=>{
+  let q=db.from('evaluation_settings').select(columns).eq('school_id',schoolId).eq('kind','activities').eq('is_active',true)
+  if(bandOnly)q=q.eq('education_band','0')
+  return q.order('sort_order')
+ }
+ let result=await query('id,label,short_label,schedule_weekly_periods',true)
+ if(result.error&&/schedule_weekly_periods/.test(result.error.message))result=await query('id,label,short_label',true)
  if(result.error)throw Error('โหลดรายการกิจกรรมไม่สำเร็จ กรุณาลองใหม่')
- const rows=(result.data||[]) as unknown as {id:string;label:string;short_label:string|null;schedule_weekly_periods?:number}[]
+ let rows=(result.data||[]) as unknown as {id:string;label:string;short_label:string|null;schedule_weekly_periods?:number}[]
+ if(rows.length===0){
+  let fallback=await query('id,label,short_label,schedule_weekly_periods',false)
+  if(fallback.error&&/schedule_weekly_periods/.test(fallback.error.message))fallback=await query('id,label,short_label',false)
+  if(fallback.error)throw Error('โหลดรายการกิจกรรมไม่สำเร็จ กรุณาลองใหม่')
+  const seen=new Set<string>()
+  rows=((fallback.data||[]) as unknown as {id:string;label:string;short_label:string|null;schedule_weekly_periods?:number}[]).filter(row=>{
+   const key=row.label.trim()
+   if(!key||seen.has(key))return false
+   seen.add(key);return true
+  })
+ }
  return rows.map(row=>({id:row.id,label:row.label,short_label:row.short_label||'',weeklyPeriods:activityWeeklyPeriods(row.schedule_weekly_periods??1)}))
 }
 export async function activityCatalog(){
@@ -83,7 +98,7 @@ export async function saveActivityName(id:string|null,label:string,shortLabel:st
  if(!shortName)throw Error('กรอกชื่อย่อกิจกรรม')
  const weekly=activityWeeklyPeriods(weeklyPeriods)
  const db=createServerClient()
- const dup=await db.from('evaluation_settings').select('id').eq('school_id',session.schoolId).eq('kind','activities').eq('is_active',true).eq('label',name)
+ const dup=await db.from('evaluation_settings').select('id').eq('school_id',session.schoolId).eq('kind','activities').eq('education_band','0').eq('is_active',true).eq('label',name)
  fail(dup.error)
  if((dup.data||[]).some(row=>row.id!==id))throw Error('มีกิจกรรมชื่อนี้อยู่แล้ว')
  if(id){
@@ -94,9 +109,9 @@ export async function saveActivityName(id:string|null,label:string,shortLabel:st
   if(updated.error&&/schedule_weekly_periods/.test(updated.error.message))throw Error('กรุณาติดตั้ง migration 080_schedule_flexible_activities.sql ก่อนบันทึกชั่วโมงกิจกรรม')
   fail(updated.error)
  }else{
-  const latest=await db.from('evaluation_settings').select('sort_order').eq('school_id',session.schoolId).eq('kind','activities').order('sort_order',{ascending:false}).limit(1)
+  const latest=await db.from('evaluation_settings').select('sort_order').eq('school_id',session.schoolId).eq('kind','activities').eq('education_band','0').order('sort_order',{ascending:false}).limit(1)
   fail(latest.error)
-  const inserted=await db.from('evaluation_settings').insert({school_id:session.schoolId,kind:'activities',field_key:`custom_activities_${randomUUID().replace(/-/g,'').slice(0,12)}`,label:name,short_label:shortName,group_label:'กิจกรรมพัฒนาผู้เรียน',sort_order:((latest.data?.[0]?.sort_order as number)||0)+1,is_active:true,score_type:'pass_fail',max_score:1,is_required:false,hours_per_year:0,schedule_weekly_periods:weekly})
+  const inserted=await db.from('evaluation_settings').insert({school_id:session.schoolId,kind:'activities',education_band:'0',field_key:`custom_activities_${randomUUID().replace(/-/g,'').slice(0,12)}`,label:name,short_label:shortName,group_label:'กิจกรรมพัฒนาผู้เรียน',sort_order:((latest.data?.[0]?.sort_order as number)||0)+1,is_active:true,score_type:'pass_fail',max_score:1,is_required:false,hours_per_year:0,schedule_weekly_periods:weekly})
   if(inserted.error&&/schedule_weekly_periods/.test(inserted.error.message))throw Error('กรุณาติดตั้ง migration 080_schedule_flexible_activities.sql ก่อนบันทึกชั่วโมงกิจกรรม')
   fail(inserted.error)
  }
