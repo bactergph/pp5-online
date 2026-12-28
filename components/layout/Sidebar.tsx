@@ -88,9 +88,6 @@ const DASHBOARD: NavItem = { href: '/dashboard', label: 'หน้าหลั�
 const PROJECTS_MAIN: NavItem = { href: '/projects', label: 'บริหารโครงการ', icon: ic(I.briefcase) }
 const CLASSROOMS: NavItem = { href: '/classrooms', label: 'ชั้นที่เปิดสอน', icon: ic(I.class) }
 const STUDENTS: NavItem = { href: '/students', label: 'นักเรียน', icon: ic(I.users) }
-const SCORES: NavItem = { href: '/scores', label: 'บันทึกคะแนน', icon: ic(I.pen) }
-const SCORE_CONFIG: NavItem = { href: '/score-config', label: 'กำหนดสัดส่วนคะแนน', icon: ic(I.sliders) }
-const ATTENDANCE: NavItem = { href: '/attendance/hourly', label: 'เช็คเวลาเรียนรายวิชา', icon: ic(I.clock) }
 const ADMINS_MANAGE: NavItem = { href: '/district/admins', label: 'จัดการสมาชิก', icon: ic(I.users) }
 const SCHOOLS_MANAGE: NavItem = { href: '/district/schools', label: 'ฐานข้อมูลโรงเรียน', icon: ic(I.building) }
 const GLOBAL_HOLIDAYS: NavItem = { href: '/district/holidays', label: 'วันหยุดกลาง', icon: ic(I.clock) }
@@ -112,7 +109,7 @@ const TEACHER_REPORTS: NavItem = {
 }
 const HOMEROOM_MENU: NavItem = {
   href: '/attendance/homeroom',
-  label: 'โฮมรูม',
+  label: 'Homeroom',
   icon: ic(I.calendar),
   children: [
     { href: '/attendance/homeroom', label: 'เช็กชื่อโฮมรูม', icon: ic(I.calendar) },
@@ -289,12 +286,6 @@ const KINDERGARTEN_PRINT_ONLY: NavItem = {
     { href: '/kindergarten/report', label: 'รายงานพัฒนาการ (สมุดพกอนุบาล)', icon: ic(I.doc) },
   ],
 }
-const TEACHER_PRIMARY_MAIN: NavItem = {
-  href: '/homeroom',
-  label: 'งานวัดผลประถม',
-  icon: ic(I.book),
-  children: [SCORES, SCORE_CONFIG, ATTENDANCE],
-}
 const PP5_MAIN: NavItem = {
   href: '/homeroom', label: 'งานวัดผลประถม', icon: ic(I.book),
   children: [
@@ -303,9 +294,11 @@ const PP5_MAIN: NavItem = {
       icon: ic(I.pen),
       tone: 'emerald',
       children: [
+        { href: '/attendance/hourly',     label: 'เช็คเวลาเรียนรายวิชา', icon: ic(I.clock) },
+        { href: '/score-config',          label: 'กำหนดสัดส่วนคะแนน', icon: ic(I.sliders) },
         { href: '/scores',                label: 'คะแนนรายวิชา', icon: ic(I.doc) },
-        { href: '/evaluation/activities', label: 'พัฒนาผู้เรียน', icon: ic(I.star) },
-        { href: '/evaluation/character',  label: 'คุณลักษณะ', icon: ic(I.heart) },
+        { href: '/evaluation/activities', label: 'กิจกรรมพัฒนาผู้เรียน', icon: ic(I.star) },
+        { href: '/evaluation/character',  label: 'คุณลักษณะอันพึงประสงค์', icon: ic(I.heart) },
         { href: '/evaluation/reading',    label: 'อ่าน คิด เขียน', icon: ic(I.pen) },
         { href: '/evaluation/competency', label: 'สมรรถนะสำคัญ', icon: ic(I.shield) },
       ],
@@ -453,19 +446,21 @@ const DISTRICT_NAV: NavSection[] = [
 ]
 const ADMIN_NAV: NavSection[] = [
   { items: [DASHBOARD] },
-  { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
-  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
+  { items: [STUDENTS] },
+  { label: 'งานประจำชั้น', items: [HOMEROOM_MENU, CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { items: [PROJECTS_MAIN] },
   { label: 'ติดตามและรายงาน', items: [EVAL_SUMMARY, REPORT_STATUS, EXPORT_FULL, ACTIVITY_LOG] },
   { label: 'ตั้งค่าโรงเรียน', items: [ADMIN_SETTINGS] },
 ]
 const PRINCIPAL_NAV: NavSection[] = [
   { items: [DASHBOARD] },
+  { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
   { label: 'ภาพรวมโรงเรียน', items: [CLASSROOMS, STUDENTS, EVAL_SUMMARY] },
   { label: 'ตรวจสอบข้อมูล', items: [REPORT_OVERSIGHT] },
+  { label: 'งานประจำชั้น', items: [HOMEROOM_MENU, CLASSROOM_ADMIN_SIGN_NAV] },
   { label: 'วัดและประเมินผล', items: [KINDERGARTEN_PRINT_ONLY, PP5_PRINT_ONLY, DOCUMENTS_SIGN_NAV] },
-  { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
   { items: [PROJECTS_MAIN] },
   { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV, CLASSROOM_ADMIN_SIGN_NAV] },
   { label: 'ระบบ', items: [ACTIVITY_LOG] },
@@ -473,30 +468,30 @@ const PRINCIPAL_NAV: NavSection[] = [
 ]
 const ACADEMIC_HEAD_NAV: NavSection[] = [
   { items: [DASHBOARD] },
-  { label: 'ภาพรวมโรงเรียน', items: [CLASSROOMS, STUDENTS, EVAL_SUMMARY] },
-  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_MANAGE_MAIN, FREE_SCHEDULE] },
+  { items: [STUDENTS] },
+  { label: 'งานประจำชั้น', items: [HOMEROOM_MENU, CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { items: [PROJECTS_MAIN] },
-  { label: 'ตรวจสอบและอนุมัติ', items: [DOCUMENTS_SIGN_NAV] },
-  { label: 'รายงานสำหรับวิชาการ', items: [REPORT_OVERSIGHT, EXPORT_SGS, ACTIVITY_LOG] },
+  { label: 'รายงานสำหรับวิชาการ', items: [CLASSROOMS, EVAL_SUMMARY, REPORT_OVERSIGHT, EXPORT_SGS, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [ASSIGN, USER_SETTINGS] },
 ]
 const TEACHER_NAV: NavSection[] = [
   { items: [DASHBOARD] },
-  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, TEACHER_PRIMARY_MAIN] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
+  { items: [STUDENTS] },
+  { label: 'งานประจำชั้น', items: [HOMEROOM_MENU, CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { items: [PROJECTS_MAIN] },
-  { label: 'นักเรียน', items: [STUDENTS] },
-  { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, DOCUMENTS_SIGN_NAV, ACTIVITY_LOG] },
+  { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [USER_SETTINGS] },
 ]
 const HOMEROOM_NAV: NavSection[] = [
   { items: [DASHBOARD] },
-  { label: 'งานสอนรายวิชา', items: [SCORES, SCORE_CONFIG, ATTENDANCE] },
-  { label: 'นักเรียน', items: [STUDENTS] },
-  { label: 'งานประจำชั้น', items: [CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
-  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { label: 'ตารางเรียน / ตารางสอน', items: [SCHEDULE_VIEW_MAIN, FREE_SCHEDULE] },
+  { items: [STUDENTS] },
+  { label: 'งานประจำชั้น', items: [HOMEROOM_MENU, CLASSROOM_ADMIN_MAIN, CLASSROOM_ADMIN_SIGN_NAV] },
+  { label: 'วัดและประเมินผล', items: [KINDERGARTEN_MAIN, PP5_MAIN, DOCUMENTS_SIGN_NAV] },
   { items: [PROJECTS_MAIN] },
   { label: 'รายงาน / เอกสาร', items: [TEACHER_REPORTS, EXPORT_SGS, ACTIVITY_LOG] },
   { label: 'ตั้งค่า', items: [USER_SETTINGS] },
@@ -574,14 +569,12 @@ export default function Sidebar({
   })
 
   const sections = buildNav(navRole, isHomeroom).map(section => {
-    const showHomeroom = ['admin', 'academic_head', 'deputy_principal', 'principal', 'teacher'].includes(navRole)
-    const sourceItems = showHomeroom && section.items.some(item => item.href === '/dashboard') ? [...section.items, HOMEROOM_MENU] : section.items
-    const byEducation = filterSchoolMenu(sourceItems, educationType)
+    const byEducation = filterSchoolMenu(section.items, educationType)
     const scopedItems = isPersonalPaid ? adaptForPersonal(byEducation) as NavItem[] : byEducation
-    const secondaryPaths: Record<string, string> = { '/scores': '/scores/secondary', '/attendance/hourly': '/attendance/secondary', '/reports/pp5': '/reports/secondary/pp5', '/reports/pp6': '/reports/secondary/pp6', '/evaluation/activities': '/evaluation/secondary/activities', '/evaluation/character': '/evaluation/secondary/character', '/evaluation/reading': '/evaluation/secondary/reading', '/evaluation/competency': '/evaluation/secondary/competency' }
+    const secondaryPaths: Record<string, string> = { '/attendance/hourly': '/attendance/secondary', '/score-config': '/score-config', '/scores': '/scores/secondary', '/reports/pp5': '/reports/secondary/pp5', '/reports/pp6': '/reports/secondary/pp6', '/evaluation/activities': '/evaluation/secondary/activities', '/evaluation/character': '/evaluation/secondary/character', '/evaluation/reading': '/evaluation/secondary/reading', '/evaluation/competency': '/evaluation/secondary/competency' }
     const collect = (nodes: Child[]): Child[] => nodes.flatMap(node => node.children ? collect(node.children) : node.href && secondaryPaths[node.href] ? [{ ...node, href: secondaryPaths[node.href] }] : [])
     const secondaryChildren = collect(scopedItems)
-    if (secondaryChildren.some(child => child.href === '/scores/secondary') && !secondaryChildren.some(child => child.href === '/attendance/secondary')) secondaryChildren.splice(1, 0, { href: '/attendance/secondary', label: 'เช็กชื่อรายวิชา', icon: ic(I.clock) })
+    if (secondaryChildren.some(child => child.href === '/scores/secondary') && !secondaryChildren.some(child => child.href === '/attendance/secondary')) secondaryChildren.splice(0, 0, { href: '/attendance/secondary', label: 'เช็คเวลาเรียนรายวิชา', icon: ic(I.clock) })
     const secondaryMenu: NavItem = { href: secondaryChildren[0]?.href || '/scores/secondary', label: 'งานวัดผลมัธยม', icon: ic(I.book), children: secondaryChildren }
     const items = section.label === 'วัดและประเมินผล' && secondaryChildren.length
       ? educationType === 'secondary'

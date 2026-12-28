@@ -41,8 +41,8 @@ for(const role of ['admin','teacher','principal','academic_head','district','unk
   const root=panels(sections),before=leaves(sections.flatMap(section=>section.items)),after=leaves(root)
   assert.deepEqual([...after].sort(),[...before].sort(),`No destinations lost or added: ${role}/${homeroom}/${education}`)
   assert.match(root.at(-1).label,/ตั้งค่า/,'Settings remains last')
-  const assessment=root.findIndex(node=>node.label==='วัดและประเมินผล'),schedules=root.findIndex(node=>node.label==='ตารางเรียน / ตารางสอน')
-  if(schedules>=0)assert.equal(schedules,assessment+1,'Timetable is a separate root module immediately after assessment')
+  const schedules=root.findIndex(node=>node.label==='ตารางเรียน / ตารางสอน')
+  if(schedules>=0)assert.equal(schedules,1,'Timetable is a separate root module immediately after dashboard')
   for(const href of new Set(after))assert.ok(visibleAt(root,panelTrail(root,href)).some(node=>node.href===href),`Deep link opens its actual leaf: ${role} ${href}`)
   assert.equal(panelTrail(root,'/not-a-menu-route').length,0)
 }
