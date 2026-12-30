@@ -1313,7 +1313,7 @@ function Pp5ClassCoverPage({ data, term, pageNumber }: { data: ReportPayload | n
               <p className="pp5-class-cover-propose-line">เสนอเพื่อพิจารณา</p>
               <p>ลงชื่อ <PrintSignatureSlot url={data?.documentSignatures?.vice_director} fallback="..........................................." /></p>
               <b>( {viceDirectorName} )</b>
-              <span>รองผู้อำนวยการโรงเรียน{data?.school?.name || '-'}</span>
+              <span>{viceDirectorPositionLine(data?.school)}</span>
             </div>
             <div className="pp5-class-cover-approval-col-box pp5-class-cover-director">
               <div className="pp5-class-cover-approval-options">
@@ -1524,7 +1524,7 @@ function Pp5SubjectCoverPage({
               <p className="pp5-subject-cover-propose-line">เสนอเพื่อพิจารณา</p>
               <p>ลงชื่อ <PrintSignatureSlot url={data?.documentSignatures?.vice_director} /></p>
               <b>( {viceDirectorName} )</b>
-              <span>รองผู้อำนวยการโรงเรียน{data?.school?.name || '-'}</span>
+              <span>{viceDirectorPositionLine(data?.school)}</span>
             </div>
             <div className="pp5-subject-cover-approval-col-box pp5-subject-cover-director">
               <div className="pp5-subject-cover-approval-options pp5-subject-cover-approval-options-split">
@@ -2827,11 +2827,11 @@ function SubjectExamNoticePage({
       </div>
 
       <div className="pp5-subject-exam-signatures">
-        <span>ลงชื่อ ครูผู้สอน</span>
-        <span>ลงชื่อ หัวหน้ากลุ่มสาระการเรียนรู้</span>
-        <span>ลงชื่อ หัวหน้าฝ่ายวิชาการ</span>
-        <span>ลงชื่อ รองผู้อำนวยการสถานศึกษา</span>
-        <span>ลงชื่อ ผู้อำนวยการสถานศึกษา</span>
+        <span>ลงชื่อ ........................................ ครูผู้สอน</span>
+        <span>ลงชื่อ ........................................ หัวหน้ากลุ่มสาระการเรียนรู้</span>
+        <span>ลงชื่อ ........................................ หัวหน้าฝ่ายวิชาการ</span>
+        <span>ลงชื่อ ........................................ รองผู้อำนวยการสถานศึกษา</span>
+        <span className="pp5-subject-exam-signature-center">ลงชื่อ ........................................ ผู้อำนวยการสถานศึกษา</span>
       </div>
     </section>
   )
@@ -5492,7 +5492,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
         .pp5-class-cover-propose-line {
           text-align: center;
           font-weight: 700;
-          margin-bottom: 2px !important;
+          margin-bottom: 42px !important;
         }
         .pp5-class-cover-approval-options {
           display: flex;
@@ -5501,7 +5501,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
           gap: 10px;
           width: 100%;
           max-width: 100%;
-          margin: 0 auto 4px;
+          margin: 0 auto 30px;
           text-align: center;
         }
         .pp5-class-cover-director-signature {
@@ -5875,6 +5875,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
         .pp5-subject-cover-propose-line {
           font-weight: 700;
           white-space: normal !important;
+          margin-bottom: 44px !important;
         }
         .pp5-subject-cover-director-signature b,
         .pp5-subject-cover-director-signature span {
@@ -5885,7 +5886,7 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
           flex-direction: column;
           align-items: center;
           gap: 8px;
-          margin-bottom: 10px;
+          margin-bottom: 30px;
         }
         .pp5-subject-cover-director-box {
           position: relative;
@@ -6010,11 +6011,16 @@ export default function ReportBuilder({ mode, educationBand }: { mode: ReportMod
         }
         .pp5-subject-exam-signatures {
           display: grid;
-          grid-template-columns: repeat(5, minmax(0, 1fr));
-          gap: 8px;
-          margin-top: 12px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 36px 24px;
+          margin-top: 40px;
+          padding: 0 12px;
           font-size: 16px;
-          font-weight: 700;
+          font-weight: 400;
+          text-align: left;
+        }
+        .pp5-subject-exam-signature-center {
+          grid-column: 1 / -1;
           text-align: center;
         }
         .report-info-strip,

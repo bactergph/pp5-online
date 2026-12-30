@@ -49,6 +49,7 @@ import {
   directorActingPositionLine,
   directorDisplayName,
   directorSchoolLine,
+  viceDirectorPositionLine,
 } from '@/lib/school-director'
 import {
   buildSubjectCalendarWeeks,
@@ -492,21 +493,44 @@ function drawCell(
   setText(doc)
   doc.setFont('THSarabunNew', opts?.bold ? 'bold' : 'normal')
   doc.setFontSize(fontSize)
-  const pad = 0.6
+  const pad = w < 9 ? 0.35 : 0.6
   const maxW = Math.max(1, w - pad * 2)
+  const rawLines = (text || '').split('\n').filter((line, i, arr) => line.length > 0 || arr.length === 1)
+  if (rawLines.length > 1) {
+    let activeFont = fontSize
+    while (activeFont > 4.5) {
+      doc.setFontSize(activeFont)
+      const widest = Math.max(...rawLines.map(line => doc.getTextWidth(line)))
+      const estBlockH = rawLines.length * activeFont * (25.4 / 72) * 1.02
+      if ((!opts?.noFit && widest > maxW) || estBlockH > h - 0.5) {
+        activeFont = Math.max(4.5, activeFont - 0.25)
+      } else {
+        break
+      }
+    }
+    doc.setFontSize(activeFont)
+    const lines = rawLines.map(line => (opts?.noFit ? line : fitText(doc, line, maxW)))
+    const lineGapMm = Math.min(activeFont * (25.4 / 72) * 1.02, Math.max(1.5, (h - 0.7) / lines.length))
+    const blockH = lines.length * lineGapMm
+    const multiNudge = opts?.textNudgeMm ?? -0.25
+    const startY = Math.max(
+      y + lineGapMm * 0.48 + 0.3,
+      y + h / 2 + multiNudge - (blockH - lineGapMm) / 2,
+    )
+    lines.forEach((line, i) => {
+      const ty = startY + i * lineGapMm
+      if (align === 'left') doc.text(line, x + pad, ty, { baseline: 'middle' })
+      else if (align === 'right') doc.text(line, x + w - pad, ty, { baseline: 'middle', align: 'right' })
+      else doc.text(line, x + w / 2, ty, { baseline: 'middle', align: 'center' })
+    })
+    return
+  }
   const label = opts?.noFit ? (text || '') : fitText(doc, text, maxW)
   const nudge = opts?.textNudgeMm ?? -0.85
-  const lines = label.split('\n').filter((line, i, arr) => line.length > 0 || arr.length === 1)
-  // jsPDF fontSize is pt; 1pt = 25.4/72 mm
-  const lineGapMm = fontSize * (25.4 / 72) * 1.05
-  const blockH = lines.length * lineGapMm
-  const startY = y + h / 2 + nudge - (blockH - lineGapMm) / 2
-  lines.forEach((line, i) => {
-    const ty = startY + i * lineGapMm
-    if (align === 'left') doc.text(line, x + pad, ty, { baseline: 'middle' })
-    else if (align === 'right') doc.text(line, x + w - pad, ty, { baseline: 'middle', align: 'right' })
-    else doc.text(line, x + w / 2, ty, { baseline: 'middle', align: 'center' })
-  })
+  const ty = y + h / 2 + nudge
+  if (align === 'left') doc.text(label, x + pad, ty, { baseline: 'middle' })
+  else if (align === 'right') doc.text(label, x + w - pad, ty, { baseline: 'middle', align: 'right' })
+  else doc.text(label, x + w / 2, ty, { baseline: 'middle', align: 'center' })
 }
 
 /** หัวตารางแนวตั้ง — เทียบ writing-mode: vertical-rl + rotate(180deg) ของพรีวิว HTML */
@@ -1016,7 +1040,7 @@ async function drawCoverPage(ctx: DrawCtx) {
   let blockH = Math.max(px(72), sigImgH + layout.sigNameGapMm + lineH * 2 + 5)
   const directorBoxH = viceDirectorName
     ? Math.max(px(108), sigImgH + layout.sigNameGapMm + lineH * 4 + px(52))
-    : px(132)
+    : Math.max(px(148), px(52) + Math.max(3.2, sigImgH - 0.8) + layout.sigNameGapMm + lineH * (directorPos ? 3 : 2) + px(8) + 4)
   const neededH = blockH * 2 + rowGap + layout.sigAfterBlocksMm + directorBoxH
   const availH = pageBottom - y
   if (neededH > availH && availH > 40) {
@@ -1104,13 +1128,21 @@ async function drawCoverPage(ctx: DrawCtx) {
     const rightX = leftX + halfW + halfGap
     if (y + boxH > pageBottom) y = Math.max(box.top, pageBottom - boxH)
 
+    const dirSigH = signatures.director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+    const dirLinesAfterName = directorPos ? 2 : 1
+    const maxDirSigY = y + boxH - (dirSigH + layout.sigNameGapMm + lineH * dirLinesAfterName + 4.5)
+    const dirSigY = Math.min(maxDirSigY, Math.max(y + px(84), y + boxH * 0.54))
+    const leftSigH = signatures.vice_director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+    const maxLeftSigY = y + boxH - (leftSigH + layout.sigNameGapMm + lineH + 4.5)
+    const leftSigY = Math.min(maxLeftSigY, dirSigY)
+
     setStroke(doc, BORDER, borderW)
     doc.rect(leftX, y, halfW, boxH, 'S')
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
     setText(doc)
-    doc.text('เสนอเพื่อพิจารณา', leftX + halfW / 2, y + px(12), { align: 'center' })
-    const leftSigBottom = drawSignLine(leftX + halfW / 2, y + px(20), halfW - 6, signatures.vice_director)
+    doc.text('เสนอเพื่อพิจารณา', leftX + halfW / 2, y + px(16), { align: 'center' })
+    const leftSigBottom = drawSignLine(leftX + halfW / 2, leftSigY, halfW - 6, signatures.vice_director)
     const leftNameY = leftSigBottom + layout.sigNameGapMm
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
@@ -1118,7 +1150,7 @@ async function drawCoverPage(ctx: DrawCtx) {
     doc.text(`( ${viceDirectorName} )`, leftX + halfW / 2, leftNameY, { align: 'center' })
     doc.setFont('THSarabunNew', 'normal')
     doc.text(
-      fitText(doc, `รองผู้อำนวยการโรงเรียน${data.school?.name || '-'}`, halfW - 6),
+      fitText(doc, viceDirectorPositionLine(data.school), halfW - 6),
       leftX + halfW / 2,
       leftNameY + lineH,
       { align: 'center' },
@@ -1138,7 +1170,7 @@ async function drawCoverPage(ctx: DrawCtx) {
     const opt2W = checkSize + px(6) + doc.getTextWidth(opt2Fitted)
     drawCheck(optCenter - opt2W / 2, y + px(26), opt2Fitted, directorDecision === 'อนุมัติ')
 
-    const dirSigBottom = drawSignLine(optCenter, y + px(40), halfW - 6, signatures.director)
+    const dirSigBottom = drawSignLine(optCenter, dirSigY, halfW - 6, signatures.director)
     const dirNameY = dirSigBottom + layout.sigNameGapMm
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
@@ -1182,7 +1214,11 @@ async function drawCoverPage(ctx: DrawCtx) {
     ox = drawCheck(ox, optY, approveLabel, directorDecision === 'อนุมัติ') + gap
     drawCheck(ox, optY, rejectLabel, directorDecision === 'ไม่อนุมัติ')
 
-    const dirSigBottom = drawSignLine(centerX, y + px(36), mainRight - mainLeft, signatures.director)
+    const singleSigH = signatures.director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+    const singleLinesAfterName = directorPos ? 3 : 2
+    const maxSingleSigY = y + boxH - (singleSigH + layout.sigNameGapMm + lineH * singleLinesAfterName + px(8) + 3.5)
+    const singleSigY = Math.min(maxSingleSigY, Math.max(y + px(52), y + boxH * 0.36))
+    const dirSigBottom = drawSignLine(centerX, singleSigY, mainRight - mainLeft, signatures.director)
     let dy = dirSigBottom + layout.sigNameGapMm
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
@@ -1806,7 +1842,8 @@ function drawBetweenScorePage(
   const HEADER_BG: [number, number, number] = [248, 250, 252]
   const BANNER_BG: [number, number, number] = [224, 242, 254]
   const headerTop = y
-  const headerTotalH = headH * 3
+  const groupHeadH = Math.max(headH, 5.8)
+  const headerTotalH = groupHeadH + headH * 2
 
   drawCell(doc, box.left, headerTop, fixed[0], headerTotalH, 'เลขที่', { bold: true, fontSize: headFont, fill: HEADER_BG })
   drawCell(doc, box.left + fixed[0], headerTop, fixed[1], headerTotalH, 'เลข\nประจำตัว', { bold: true, fontSize: headFont - 0.5, fill: HEADER_BG, noFit: true })
@@ -1820,32 +1857,33 @@ function drawBetweenScorePage(
     { label: `ปลายภาค (${split.finalMax})`, cols: finalCols + 1 },
   ]
   for (const group of groups) {
-    drawCell(doc, cx, headerTop, unitW * group.cols, headH, group.label, {
+    const isNarrow = group.cols === 1
+    drawCell(doc, cx, headerTop, unitW * group.cols, groupHeadH, group.label, {
       bold: true,
-      fontSize: Math.max(5, headFont - 1.5),
+      fontSize: isNarrow ? Math.max(4.8, headFont - 1.8) : Math.max(5, headFont - 1.5),
       fill: BANNER_BG,
-      noFit: true,
+      noFit: !isNarrow,
     })
     cx += unitW * group.cols
   }
 
   cx = box.left + fixedW
   for (let i = 0; i < beforeCols; i += 1) {
-    drawCell(doc, cx, headerTop + headH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
+    drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
     cx += unitW
   }
-  drawCell(doc, cx, headerTop + headH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
-  drawCell(doc, cx, headerTop + headH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
+  drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
+  drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
   for (let i = 0; i < afterCols; i += 1) {
-    drawCell(doc, cx, headerTop + headH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
+    drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
     cx += unitW
   }
-  drawCell(doc, cx, headerTop + headH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
+  drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG }); cx += unitW
   for (let i = 0; i < finalCols; i += 1) {
-    drawCell(doc, cx, headerTop + headH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
+    drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, String(i + 1), { bold: true, fontSize: headFont, fill: HEADER_BG })
     cx += unitW
   }
-  drawCell(doc, cx, headerTop + headH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG })
+  drawCell(doc, cx, headerTop + groupHeadH, unitW, headH, 'รวม', { bold: true, fontSize: headFont, fill: HEADER_BG })
 
   cx = box.left + fixedW
   const maxRow = [
@@ -1858,7 +1896,7 @@ function drawBetweenScorePage(
     String(split.finalMax),
   ]
   maxRow.forEach(value => {
-    drawCell(doc, cx, headerTop + headH * 2, unitW, headH, value, { bold: true, fontSize: headFont - 0.5, fill: HEADER_BG })
+    drawCell(doc, cx, headerTop + groupHeadH + headH, unitW, headH, value, { bold: true, fontSize: headFont - 0.5, fill: HEADER_BG })
     cx += unitW
   })
 
@@ -2175,28 +2213,43 @@ function drawExamNoticePage(
   drawEvalSummary(box.left + colW + gap, 'สรุปผลการประเมินการอ่าน คิด วิเคราะห์', readingSummary)
   drawEvalSummary(box.left + (colW + gap) * 2, 'สรุปผลการประเมินคุณลักษณะที่พึงประสงค์', characterSummary)
 
-  const sigY = Math.min(PAGE_H - layout.padBottomMm - 8, Math.max(gradeBottom, y + miniRowH * 3) + 7)
-  const sigLabels = [
-    'ลงชื่อ ครูผู้สอน',
-    'ลงชื่อ หัวหน้ากลุ่มสาระ\nการเรียนรู้',
-    'ลงชื่อ หัวหน้าฝ่ายวิชาการ',
-    'ลงชื่อ รองผู้อำนวยการ\nสถานศึกษา',
-    'ลงชื่อ ผู้อำนวยการ\nสถานศึกษา',
-  ]
-  const sigW = box.width / sigLabels.length
-  const sigFont = Math.max(6, miniFont - 0.5)
+  const summaryBottom = Math.max(gradeBottom, y + miniRowH * 3)
+  const pageBottom = PAGE_H - layout.padBottomMm
+  const availSigH = Math.max(24, pageBottom - summaryBottom)
+  const topGap = Math.max(8, Math.min(18, availSigH * 0.25))
+  const rowStep = Math.max(9, Math.min(18, (availSigH - topGap - 4) / 2))
+  const sigStartY = Math.min(pageBottom - rowStep * 2 - 3, summaryBottom + topGap)
+  const sigFont = Math.max(8.5, Math.min(10.5, miniFont + 0.8))
   doc.setFont('THSarabunNew', 'normal')
   doc.setFontSize(sigFont)
   setText(doc)
-  const lineGap = sigFont * (25.4 / 72) * 1.05
-  sigLabels.forEach((label, i) => {
-    const lines = label.split('\n')
-    const blockH = lines.length * lineGap
-    const startY = sigY - (blockH - lineGap) / 2
-    lines.forEach((line, li) => {
-      doc.text(line, box.left + i * sigW + sigW / 2, startY + li * lineGap, { align: 'center' })
-    })
-  })
+
+  const DOTS_POOL = '................................................................'
+  const drawExamSign = (x: number, sy: number, maxColW: number, role: string, centered = false) => {
+    const prefix = 'ลงชื่อ '
+    const suffix = ` ${role}`
+    const fixedTextW = doc.getTextWidth(prefix) + doc.getTextWidth(suffix)
+    const dotsMaxW = Math.max(18, Math.min(36, maxColW - fixedTextW - 2))
+    let dots = DOTS_POOL
+    while (dots.length > 6 && doc.getTextWidth(dots) > dotsMaxW) dots = dots.slice(0, -1)
+    const line = `${prefix}${dots}${suffix}`
+    if (centered) {
+      doc.text(fitText(doc, line, maxColW), x, sy, { align: 'center' })
+    } else {
+      doc.text(fitText(doc, line, maxColW), x, sy)
+    }
+  }
+
+  const colPad = 4
+  const halfColW = (box.width - colPad * 2 - 6) / 2
+  const leftColX = box.left + colPad
+  const rightColX = leftColX + halfColW + 6
+
+  drawExamSign(leftColX, sigStartY, halfColW, 'ครูผู้สอน')
+  drawExamSign(rightColX, sigStartY, halfColW, 'หัวหน้ากลุ่มสาระการเรียนรู้')
+  drawExamSign(leftColX, sigStartY + rowStep, halfColW, 'หัวหน้าฝ่ายวิชาการ')
+  drawExamSign(rightColX, sigStartY + rowStep, halfColW, 'รองผู้อำนวยการสถานศึกษา')
+  drawExamSign(box.left + box.width / 2, sigStartY + rowStep * 2, box.width - colPad * 2, 'ผู้อำนวยการสถานศึกษา', true)
 }
 
 function drawScoresSection(ctx: DrawCtx, pageNumberStart: number) {

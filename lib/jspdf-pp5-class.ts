@@ -40,6 +40,7 @@ import {
   directorActingPositionLine,
   directorDisplayName,
   directorSchoolLine,
+  viceDirectorPositionLine,
 } from '@/lib/school-director'
 
 const PAGE_W = 210
@@ -571,20 +572,44 @@ function drawCell(
   setText(doc)
   doc.setFont('THSarabunNew', opts?.bold ? 'bold' : 'normal')
   doc.setFontSize(fontSize)
-  const pad = 0.6
+  const pad = w < 9 ? 0.35 : 0.6
   const maxW = Math.max(1, w - pad * 2)
+  const rawLines = (text || '').split('\n').filter((line, i, arr) => line.length > 0 || arr.length === 1)
+  if (rawLines.length > 1) {
+    let activeFont = fontSize
+    while (activeFont > 4.5) {
+      doc.setFontSize(activeFont)
+      const widest = Math.max(...rawLines.map(line => doc.getTextWidth(line)))
+      const estBlockH = rawLines.length * activeFont * (25.4 / 72) * 1.02
+      if ((!opts?.noFit && widest > maxW) || estBlockH > h - 0.5) {
+        activeFont = Math.max(4.5, activeFont - 0.25)
+      } else {
+        break
+      }
+    }
+    doc.setFontSize(activeFont)
+    const lines = rawLines.map(line => (opts?.noFit ? line : fitText(doc, line, maxW)))
+    const lineGapMm = Math.min(activeFont * (25.4 / 72) * 1.02, Math.max(1.5, (h - 0.7) / lines.length))
+    const blockH = lines.length * lineGapMm
+    const multiNudge = opts?.textNudgeMm ?? -0.25
+    const startY = Math.max(
+      y + lineGapMm * 0.48 + 0.3,
+      y + h / 2 + multiNudge - (blockH - lineGapMm) / 2,
+    )
+    lines.forEach((line, i) => {
+      const ty = startY + i * lineGapMm
+      if (align === 'left') doc.text(line, x + pad, ty, { baseline: 'middle' })
+      else if (align === 'right') doc.text(line, x + w - pad, ty, { baseline: 'middle', align: 'right' })
+      else doc.text(line, x + w / 2, ty, { baseline: 'middle', align: 'center' })
+    })
+    return
+  }
   const label = opts?.noFit ? (text || '') : fitText(doc, text, maxW)
   const nudge = opts?.textNudgeMm ?? -0.85
-  const lines = label.split('\n').filter((line, i, arr) => line.length > 0 || arr.length === 1)
-  const lineGapMm = fontSize * (25.4 / 72) * 1.05
-  const blockH = lines.length * lineGapMm
-  const startY = y + h / 2 + nudge - (blockH - lineGapMm) / 2
-  lines.forEach((line, i) => {
-    const ty = startY + i * lineGapMm
-    if (align === 'left') doc.text(line, x + pad, ty, { baseline: 'middle' })
-    else if (align === 'right') doc.text(line, x + w - pad, ty, { baseline: 'middle', align: 'right' })
-    else doc.text(line, x + w / 2, ty, { baseline: 'middle', align: 'center' })
-  })
+  const ty = y + h / 2 + nudge
+  if (align === 'left') doc.text(label, x + pad, ty, { baseline: 'middle' })
+  else if (align === 'right') doc.text(label, x + w - pad, ty, { baseline: 'middle', align: 'right' })
+  else doc.text(label, x + w / 2, ty, { baseline: 'middle', align: 'center' })
 }
 
 /** หัวตารางแนวตั้ง — เทียบ writing-mode ของพรีวิว HTML */
@@ -1047,8 +1072,8 @@ async function drawCoverPage(ctx: DrawCtx) {
   let blockH = Math.max(px(64), sigImgH + layout.sigNameGapMm + lineH * 2 + 4)
   const directorBoxH = viceDirectorName
     ? Math.max(px(104), sigImgH + layout.sigNameGapMm + lineH * 4 + px(50))
-    : Math.max(px(126), px(36) + Math.max(3.2, sigImgH - 0.8)
-      + layout.sigNameGapMm + lineH * (directorPos ? 3 : 2) + px(8) + 3)
+    : Math.max(px(148), px(52) + Math.max(3.2, sigImgH - 0.8)
+      + layout.sigNameGapMm + lineH * (directorPos ? 3 : 2) + px(8) + 4)
   const neededH = blockH + layout.sigAfterBlocksMm + directorBoxH
   const availH = pageBottom - y
   if (neededH > availH && availH > 40) {
@@ -1090,13 +1115,21 @@ async function drawCoverPage(ctx: DrawCtx) {
     const rightX = leftX + halfW + halfGap
     if (y + boxH > pageBottom) y = Math.max(box.top, pageBottom - boxH)
 
+    const dirSigH = signatures.director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+    const dirLinesAfterName = directorPos ? 2 : 1
+    const maxDirSigY = y + boxH - (dirSigH + layout.sigNameGapMm + lineH * dirLinesAfterName + 4.5)
+    const dirSigY = Math.min(maxDirSigY, Math.max(y + px(84), y + boxH * 0.54))
+    const leftSigH = signatures.vice_director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+    const maxLeftSigY = y + boxH - (leftSigH + layout.sigNameGapMm + lineH + 4.5)
+    const leftSigY = Math.min(maxLeftSigY, dirSigY)
+
     setStroke(doc, BORDER, borderW)
     doc.rect(leftX, y, halfW, boxH, 'S')
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
     setText(doc)
-    doc.text('เสนอเพื่อพิจารณา', leftX + halfW / 2, y + px(12), { align: 'center' })
-    const leftSigBottom = drawSignLine(leftX + halfW / 2, y + px(20), halfW - 6, signatures.vice_director)
+    doc.text('เสนอเพื่อพิจารณา', leftX + halfW / 2, y + px(16), { align: 'center' })
+    const leftSigBottom = drawSignLine(leftX + halfW / 2, leftSigY, halfW - 6, signatures.vice_director)
     const leftNameY = leftSigBottom + layout.sigNameGapMm
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
@@ -1104,7 +1137,7 @@ async function drawCoverPage(ctx: DrawCtx) {
     doc.text(`( ${viceDirectorName} )`, leftX + halfW / 2, leftNameY, { align: 'center' })
     doc.setFont('THSarabunNew', 'normal')
     doc.text(
-      fitText(doc, `รองผู้อำนวยการโรงเรียน${data.school?.name || '-'}`, halfW - 6),
+      fitText(doc, viceDirectorPositionLine(data.school), halfW - 6),
       leftX + halfW / 2,
       leftNameY + lineH,
       { align: 'center' },
@@ -1124,7 +1157,7 @@ async function drawCoverPage(ctx: DrawCtx) {
     const opt2W = checkSize + px(6) + doc.getTextWidth(opt2Fitted)
     drawCheck(optCenter - opt2W / 2, y + px(26), opt2Fitted, decision.approved)
 
-    const dirSigBottom = drawSignLine(optCenter, y + px(40), halfW - 6, signatures.director)
+    const dirSigBottom = drawSignLine(optCenter, dirSigY, halfW - 6, signatures.director)
     const dirNameY = dirSigBottom + layout.sigNameGapMm
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(sigFont)
@@ -1167,7 +1200,11 @@ async function drawCoverPage(ctx: DrawCtx) {
   ox = drawCheck(ox, optY, approveLabel, decision.approved) + gap
   drawCheck(ox, optY, rejectLabel, decision.rejected)
 
-  const dirSigBottom = drawSignLine(centerX, y + px(36), mainRight - mainLeft, signatures.director)
+  const singleSigH = signatures.director ? Math.max(3.2, sigImgH - 0.8) : 3.2
+  const singleLinesAfterName = directorPos ? 3 : 2
+  const maxSingleSigY = y + boxH - (singleSigH + layout.sigNameGapMm + lineH * singleLinesAfterName + px(8) + 3.5)
+  const singleSigY = Math.min(maxSingleSigY, Math.max(y + px(52), y + boxH * 0.36))
+  const dirSigBottom = drawSignLine(centerX, singleSigY, mainRight - mainLeft, signatures.director)
   let dy = dirSigBottom + layout.sigNameGapMm
   doc.setFont('THSarabunNew', 'bold')
   doc.setFontSize(sigFont)
