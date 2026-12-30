@@ -3,7 +3,7 @@ import type { AcademicBand } from '@/lib/secondary-academic'
 import SecondaryPp6Pages from '@/components/academic/SecondaryPp6Pages'
 
 import { reportWithSignatureVisibility } from '@/lib/report-signature-visibility'
-import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
+import { parseSubjectCode, sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import Image from 'next/image'
 import { useSearchParams } from 'next/navigation'
@@ -52,7 +52,7 @@ import {
   subjectHourlyTermWeeks,
   type SubjectCalendarWeek,
 } from '@/lib/subject-hourly-report'
-import { activityHoursForField, totalActiveActivityHours, characterCriteriaTopics, readingCriteriaTopics } from '@/lib/evaluation-settings'
+import { activityHoursForField, characterCriteriaTopics, readingCriteriaTopics } from '@/lib/evaluation-settings'
 import {
   READING_GRAND_TOTAL_MAX,
   READING_SCORE_KEYS,
@@ -191,10 +191,18 @@ function scoreForTerm(data: ReportPayload | null, studentId: string, classSubjec
   return data?.scores.find(score => score.student_id === studentId && score.class_subject_id === classSubjectId && score.term === term) || null
 }
 
+function hasGradeOrSpecialResult(score: ReportScore | null) {
+  if (!score) return false
+  if (score.result && score.result !== 'เรียน') return true
+  return score.grade !== null && score.grade !== undefined && Number.isFinite(Number(score.grade))
+}
+
 function finalScoreForSubject(data: ReportPayload | null, studentId: string, classSubjectId: string) {
-  return scoreForTerm(data, studentId, classSubjectId, 2)
-    || scoreForTerm(data, studentId, classSubjectId, 1)
-    || scoreFor(data, studentId, classSubjectId)
+  const term2 = scoreForTerm(data, studentId, classSubjectId, 2)
+  if (hasGradeOrSpecialResult(term2)) return term2
+  const term1 = scoreForTerm(data, studentId, classSubjectId, 1)
+  if (hasGradeOrSpecialResult(term1)) return term1
+  return term2 || term1 || scoreFor(data, studentId, classSubjectId)
 }
 
 function numericGrade(score: ReportScore | null) {
@@ -390,6 +398,12 @@ function formatPp6Number(value: number | null | undefined, digits = 0) {
 }
 
 function pp6SubjectType(subject: ReportSubject) {
+  const explicit = String(subject.subject.type || '').trim().toLowerCase()
+  if (/เพิ่มเติม|elective|เลือก/.test(explicit)) return 'เพิ่มเติม'
+  if (/พื้นฐาน|หลัก|basic|core/.test(explicit)) return 'พื้นฐาน'
+  const parsed = parseSubjectCode(subject.subject.code)
+  if (parsed.typeDigit === 2) return 'เพิ่มเติม'
+  if (parsed.typeDigit === 1) return 'พื้นฐาน'
   const text = `${subject.subject.subject_group || ''} ${subject.subject.name || ''}`.toLowerCase()
   return /เพิ่มเติม|elective|เลือก/.test(text) ? 'เพิ่มเติม' : 'พื้นฐาน'
 }
@@ -435,6 +449,20 @@ function pp6ActivityResult(activityRow: Record<string, unknown> | null, fieldKey
     if (val !== undefined && val !== null && String(val).trim() !== '') return String(val)
   }
   return '-'
+}
+
+function pp6ActivityOverall(activityRow: Record<string, unknown> | null, activeActivities: Array<{ field_key: string }>): string {
+  if (!activityRow) return '-'
+  if (activeActivities.length > 0) {
+    const values = activeActivities
+      .map(act => pp6ActivityResult(activityRow, act.field_key))
+      .filter(val => val !== '-')
+    if (values.length === activeActivities.length) {
+      return values.every(val => val === 'ผ่าน') ? 'ผ่าน' : 'ไม่ผ่าน'
+    }
+    if (values.some(val => val === 'ไม่ผ่าน')) return 'ไม่ผ่าน'
+  }
+  return String(activityRow.overall_result || '-')
 }
 
 function pp6TermScore(data: ReportPayload | null, studentId: string, subjectId: string, term: 1 | 2) {
@@ -1050,19 +1078,22 @@ function subjectGroupHeadName(data: ReportPayload | null, subjectGroup: string |
   return data?.subjectGroupHeads?.[group]?.trim() || '—'
 }
 
-function subjectGradeSummary(data: ReportPayload | null, subject: ReportSubject) {
+function subjectGradeSummary(data: ReportPayload | null, subject: ReportSubject, term: 0 | 1 | 2 = 0) {
   const counts = Object.fromEntries(CLASS_COVER_GRADE_COLUMNS.map(column => [column.key, 0])) as Record<string, number>
   for (const student of data?.students || []) {
-    const bucket = gradeBucket(scoreFor(data, student.id, subject.class_subject_id))
+    const score = term === 1 || term === 2
+      ? scoreForTerm(data, student.id, subject.class_subject_id, term)
+      : finalScoreForSubject(data, student.id, subject.class_subject_id)
+    const bucket = gradeBucket(score)
     if (bucket && bucket in counts) counts[bucket] += 1
   }
   return counts
 }
 
-function evaluationSummary(data: ReportPayload | null, rows: ReportEvaluationRow[], keys: string[]) {
+function evaluationSummary(data: ReportPayload | null, rows: ReportEvaluationRow[], keys: string[], term: 0 | 1 | 2 = 0) {
   const out = { total: data?.students.length || 0, excellent: 0, good: 0, pass: 0, fail: 0 }
   for (const student of data?.students || []) {
-    const level = levelFromAverage(averageScore(rowFor(rows, student.id), keys))
+    const level = levelFromAverage(averageScore(rowForTerm(rows, student.id, term), keys))
     if (level === 'ดีเยี่ยม') out.excellent += 1
     else if (level === 'ดี') out.good += 1
     else if (level === 'ผ่าน') out.pass += 1
@@ -1072,11 +1103,12 @@ function evaluationSummary(data: ReportPayload | null, rows: ReportEvaluationRow
 }
 
 function activitySummary(data: ReportPayload | null) {
+  const activeActivities = pp6ActiveActivities(data)
   const out = { total: data?.students.length || 0, pass: 0, fail: 0 }
   for (const student of data?.students || []) {
-    const row = rowFor(data?.evaluations.activities || [], student.id)
-    const passed = !!row && ACTIVITY_KEYS.every(key => row[key] === 'ผ่าน')
-    if (passed) out.pass += 1
+    const row = rowFor(data?.evaluations.activities || [], student.id) as Record<string, unknown> | null
+    const overall = pp6ActivityOverall(row, activeActivities)
+    if (overall === 'ผ่าน') out.pass += 1
     else out.fail += 1
   }
   return out
@@ -1201,12 +1233,11 @@ function Pp5ClassCoverPage({ data, term, pageNumber }: { data: ReportPayload | n
   while (paddedSubjects.length < 13) paddedSubjects.push(null)
   const displayedSubjects = paddedSubjects.slice(0, Math.max(13, data?.subjects.length || 0))
   const studentsTotal = data?.students.length || 0
-  const subjectHours = (data?.subjects || []).reduce((sum, subject) => sum + (subject.subject.hours_per_year || 0), 0)
-  const activityHours = totalActiveActivityHours(data?.activitySettings || [])
-  const hoursPerYear = subjectHours + activityHours
-  const character = evaluationSummary(data, data?.evaluations.character || [], CHARACTER_KEYS)
-  const reading = evaluationSummary(data, data?.evaluations.reading || [], READING_KEYS)
-  const competency = evaluationSummary(data, data?.evaluations.competency || [], COMPETENCY_KEYS)
+  const subjectHours = (data?.subjects || []).reduce((sum, subject) => sum + pp6SubjectHours(subject), 0)
+  const hoursPerYear = subjectHours
+  const character = evaluationSummary(data, data?.evaluations.character || [], CHARACTER_KEYS, term)
+  const reading = evaluationSummary(data, data?.evaluations.reading || [], READING_KEYS, term)
+  const competency = evaluationSummary(data, data?.evaluations.competency || [], COMPETENCY_KEYS, term)
   const activities = activitySummary(data)
   const homeroomTeacher = homeroomTeacherLine(data?.classroom)
   const viceDirectorName = data?.school?.vice_director_name?.trim()
@@ -1269,7 +1300,7 @@ function Pp5ClassCoverPage({ data, term, pageNumber }: { data: ReportPayload | n
         </thead>
         <tbody>
           {displayedSubjects.map((subject, index) => {
-            const counts = subject ? subjectGradeSummary(data, subject) : null
+            const counts = subject ? subjectGradeSummary(data, subject, term) : null
             return (
               <tr key={subject?.class_subject_id || `empty-${index}`}>
                 <td>{index + 1}</td>
@@ -1372,8 +1403,8 @@ function Pp5SubjectCoverPage({
   const weeks = buildTeachingWeeks(range.start, range.end, reportSchoolCalendar(data))
   const hoursWeek = subject ? hoursPerWeek(subject.subject.hours_per_year || 0, weeks.length) : 0
   const gradeCounts = subject ? subjectGradeSummaryForTerm(data, subject, term) : null
-  const character = evaluationSummary(data, data?.evaluations.character || [], CHARACTER_KEYS)
-  const reading = evaluationSummary(data, data?.evaluations.reading || [], READING_KEYS)
+  const character = evaluationSummary(data, data?.evaluations.character || [], CHARACTER_KEYS, term)
+  const reading = evaluationSummary(data, data?.evaluations.reading || [], READING_KEYS, term)
   const homeroomTeacher = homeroomTeacherLine(data?.classroom)
   const teacherName = subject?.teacher_name || '—'
   const directorSignPosition = directorActingPositionLine(data?.school)
@@ -3575,6 +3606,7 @@ function ActivityEvaluationPage({
   const layout = usePp5SectionLayout('activities')
   const pageStyle = usePp5PageStyle('activities')
   const students = data?.students || []
+  const activeActivities = pp6ActiveActivities(data)
 
   return (
     <section className="report-page pp5-body-page pp5-activity-page" style={pageStyle}>
@@ -3591,27 +3623,30 @@ function ActivityEvaluationPage({
         <colgroup>
           <col className="pp5-activity-number-col" />
           <col className="pp5-activity-name-col" />
-          {ACTIVITY_KEYS.map(key => <col key={key} className="pp5-activity-score-col" />)}
+          {activeActivities.map(act => <col key={act.field_key} className="pp5-activity-score-col" />)}
           <col className="pp5-activity-result-col" />
         </colgroup>
         <thead>
           <tr>
             <th>ที่</th>
             <th>ชื่อ - สกุล</th>
-            {ACTIVITY_LABELS.map(label => <th key={label}>{label}</th>)}
+            {activeActivities.map(act => <th key={act.field_key}>{act.short_label || act.label}</th>)}
             <th>สรุป</th>
           </tr>
         </thead>
         <tbody>
           {Array.from({ length: pp5StudentTableRows(students.length, layout) }, (_, index) => {
             const student = students[index]
-            const row = student ? rowFor(rows, student.id) : null
+            const row = student ? (rowFor(rows, student.id) as Record<string, unknown> | null) : null
             return (
               <tr key={student?.id || `empty-activity-${index}`}>
                 <td>{student ? student.student_number || index + 1 : ''}</td>
                 <td className="text-left">{student ? studentName(student) : ''}</td>
-                {ACTIVITY_KEYS.map(key => <td key={key}>{row?.[key] ?? (student ? '–' : '')}</td>)}
-                <td>{row?.overall_result || ''}</td>
+                {activeActivities.map(act => {
+                  const val = pp6ActivityResult(row, act.field_key)
+                  return <td key={act.field_key}>{val !== '-' ? val : (student ? '–' : '')}</td>
+                })}
+                <td>{student ? (pp6ActivityOverall(row, activeActivities) === '-' ? '' : pp6ActivityOverall(row, activeActivities)) : ''}</td>
               </tr>
             )
           })}
@@ -3878,7 +3913,7 @@ function Pp6Page({
                   <tr><th colSpan={2}>การประเมินคุณลักษณะ</th></tr>
                   <tr><td>ผลการประเมินคุณลักษณะอันพึงประสงค์</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : levelFromAverage(averageScore(characterRow, CHARACTER_KEYS))}</td></tr>
                   <tr><td>ผลการประเมินการอ่าน คิด วิเคราะห์และเขียน</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : levelFromAverage(averageScore(readingRow, READING_KEYS))}</td></tr>
-                  <tr><td>ผลการประเมินกิจกรรมพัฒนาผู้เรียน</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : activityRow?.overall_result || '-'}</td></tr>
+                  <tr><td>ผลการประเมินกิจกรรมพัฒนาผู้เรียน</td><td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : pp6ActivityOverall(activityRow as Record<string, unknown> | null, activeActivities)}</td></tr>
                 </tbody>
               </table>
 

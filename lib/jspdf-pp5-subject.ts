@@ -164,10 +164,18 @@ function scoreForTerm(data: ReportPayload, studentId: string, classSubjectId: st
   return data.scores.find(s => s.student_id === studentId && s.class_subject_id === classSubjectId && s.term === term) || null
 }
 
+function hasGradeOrSpecialResult(score: ReportScore | null) {
+  if (!score) return false
+  if (score.result && score.result !== 'เรียน') return true
+  return score.grade !== null && score.grade !== undefined && Number.isFinite(Number(score.grade))
+}
+
 function finalScoreForSubject(data: ReportPayload, studentId: string, classSubjectId: string) {
-  return scoreForTerm(data, studentId, classSubjectId, 2)
-    || scoreForTerm(data, studentId, classSubjectId, 1)
-    || scoreFor(data, studentId, classSubjectId)
+  const term2 = scoreForTerm(data, studentId, classSubjectId, 2)
+  if (hasGradeOrSpecialResult(term2)) return term2
+  const term1 = scoreForTerm(data, studentId, classSubjectId, 1)
+  if (hasGradeOrSpecialResult(term1)) return term1
+  return term2 || term1 || scoreFor(data, studentId, classSubjectId)
 }
 
 function scoreConfigFor(data: ReportPayload, classSubjectId: string, term: 1 | 2) {
@@ -253,7 +261,8 @@ function subjectGradeBucket(score: ReportScore | null) {
   if (score.result === 'มส') return 'มส'
   if (score.result && score.result !== 'เรียน') return '0'
   if (score.grade === null || score.grade === undefined) return null
-  return String(score.grade)
+  const num = Number(score.grade)
+  return Number.isFinite(num) ? String(num) : String(score.grade)
 }
 
 function subjectGradeSummaryForTerm(data: ReportPayload, subject: ReportSubject, term: 0 | 1 | 2) {
@@ -320,10 +329,10 @@ function subjectIsElective(subject: ReportSubject) {
   return /เพิ่มเติม|elective/i.test(type)
 }
 
-function evaluationSummary(data: ReportPayload, rows: Record<string, string | number | null>[], keys: string[]) {
+function evaluationSummary(data: ReportPayload, rows: Record<string, string | number | null>[], keys: string[], term: 0 | 1 | 2 = 0) {
   const out = { total: data.students.length, excellent: 0, good: 0, pass: 0, fail: 0 }
   for (const student of data.students) {
-    const level = levelFromAverage(averageScore(rowFor(rows, student.id), keys))
+    const level = levelFromAverage(averageScore(rowForTerm(rows, student.id, term), keys))
     if (level === 'ดีเยี่ยม') out.excellent += 1
     else if (level === 'ดี') out.good += 1
     else if (level === 'ผ่าน') out.pass += 1
@@ -685,8 +694,8 @@ async function drawCoverPage(ctx: DrawCtx) {
   const isElective = subjectIsElective(subject)
   const studentsTotal = data.students.length
   const gradeCounts = subjectGradeSummaryForTerm(data, subject, term)
-  const character = evaluationSummary(data, data.evaluations.character, CHARACTER_KEYS)
-  const reading = evaluationSummary(data, data.evaluations.reading, READING_KEYS)
+  const character = evaluationSummary(data, data.evaluations.character, CHARACTER_KEYS, term)
+  const reading = evaluationSummary(data, data.evaluations.reading, READING_KEYS, term)
 
   const gradeCountDisplay = (count: number) => (count > 0 ? String(count) : '-')
 

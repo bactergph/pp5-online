@@ -390,6 +390,45 @@ async function safeRows<T = DbRow>(promise: PromiseLike<{ data: T[] | null; erro
   return result.data || []
 }
 
+function mergePrimaryActivityRows(
+  baseRows: ReportEvaluationRow[],
+  customRows: Array<{ student_id: string; field_key: string; value_text: string | null; value_score: number | null }>,
+  activitySettings: ReportActivitySetting[],
+  academicYearId: string,
+): ReportEvaluationRow[] {
+  const rows: ReportEvaluationRow[] = baseRows.map(row => ({ ...row }))
+  const byStudent = new Map<string, ReportEvaluationRow>(rows.map(row => [String(row.student_id), row]))
+  for (const custom of customRows) {
+    const sid = String(custom.student_id)
+    if (!sid || !custom.field_key) continue
+    let row = byStudent.get(sid)
+    if (!row) {
+      row = { student_id: sid, academic_year_id: academicYearId }
+      rows.push(row)
+      byStudent.set(sid, row)
+    }
+    row[custom.field_key] = custom.value_text ?? custom.value_score ?? null
+  }
+  const activeKeys = activitySettings
+    .filter(setting => setting.is_active !== false)
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map(setting => setting.field_key)
+  if (activeKeys.length > 0) {
+    for (const row of rows) {
+      const values = activeKeys
+        .map(key => row[key])
+        .filter((val): val is string | number => val !== null && val !== undefined && String(val).trim() !== '')
+        .map(val => String(val).trim())
+      if (values.length === activeKeys.length) {
+        row.overall_result = values.every(val => val === 'ผ่าน') ? 'ผ่าน' : 'ไม่ผ่าน'
+      } else if (values.some(val => val === 'ไม่ผ่าน')) {
+        row.overall_result = 'ไม่ผ่าน'
+      }
+    }
+  }
+  return rows
+}
+
 function defaultActivitySettings(): ReportActivitySetting[] {
   return EVALUATION_DEFAULT_SETTINGS.activities.map(setting => ({
     field_key: setting.field_key,
@@ -942,7 +981,18 @@ export async function loadReportDataForAccess(
           if (result.error) throw new Error(result.error.message)
           return secondaryActivityRows(result.data || [], activitySettings)
         })
-        : safeRows<ReportEvaluationRow>(db.from('activities_evaluation').select('*').eq('academic_year_id', params.academicYearId).in('student_id', studentIds))
+        : Promise.all([
+          safeRows<ReportEvaluationRow>(db.from('activities_evaluation').select('*').eq('academic_year_id', params.academicYearId).in('student_id', studentIds)),
+          safeRows<{ student_id: string; field_key: string; value_text: string | null; value_score: number | null }>(
+            db.from('evaluation_custom_scores')
+              .select('student_id, field_key, value_text, value_score')
+              .eq('school_id', schoolId)
+              .eq('kind', 'activities')
+              .eq('academic_year_id', params.academicYearId)
+              .eq('term', 0)
+              .in('student_id', studentIds),
+          ),
+        ]).then(([baseRows, customRows]) => mergePrimaryActivityRows(baseRows, customRows, activitySettings, params.academicYearId))
       : Promise.resolve([] as ReportEvaluationRow[]),
   ])
 

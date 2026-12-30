@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf'
 import { isSecondaryClassLevel } from '@/lib/class-level'
-import { sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
+import { parseSubjectCode, sortSubjectsByMoeCurriculum } from '@/lib/subject-order'
 import { drawSecondaryPp6 } from '@/lib/jspdf-secondary-pp6'
 import type {
   ReportClassroom,
@@ -102,13 +102,27 @@ function numericGrade(score: ReportScore | null) {
   return Number.isFinite(Number(score.grade)) ? Number(score.grade) : null
 }
 
+function hasGradeOrSpecialResult(score: ReportScore | null) {
+  if (!score) return false
+  if (score.result && score.result !== 'เรียน') return true
+  return score.grade !== null && score.grade !== undefined && Number.isFinite(Number(score.grade))
+}
+
 function finalScoreForSubject(data: ReportPayload, studentId: string, classSubjectId: string) {
-  return scoreForTerm(data, studentId, classSubjectId, 2)
-    || scoreForTerm(data, studentId, classSubjectId, 1)
-    || scoreFor(data, studentId, classSubjectId)
+  const term2 = scoreForTerm(data, studentId, classSubjectId, 2)
+  if (hasGradeOrSpecialResult(term2)) return term2
+  const term1 = scoreForTerm(data, studentId, classSubjectId, 1)
+  if (hasGradeOrSpecialResult(term1)) return term1
+  return term2 || term1 || scoreFor(data, studentId, classSubjectId)
 }
 
 function pp6SubjectType(subject: ReportSubject) {
+  const explicit = String(subject.subject.type || '').trim().toLowerCase()
+  if (/เพิ่มเติม|elective|เลือก/.test(explicit)) return 'เพิ่มเติม'
+  if (/พื้นฐาน|หลัก|basic|core/.test(explicit)) return 'พื้นฐาน'
+  const parsed = parseSubjectCode(subject.subject.code)
+  if (parsed.typeDigit === 2) return 'เพิ่มเติม'
+  if (parsed.typeDigit === 1) return 'พื้นฐาน'
   const text = `${subject.subject.subject_group || ''} ${subject.subject.name || ''}`.toLowerCase()
   return /เพิ่มเติม|elective|เลือก/.test(text) ? 'เพิ่มเติม' : 'พื้นฐาน'
 }
@@ -154,6 +168,20 @@ function pp6ActivityResult(activityRow: Record<string, unknown> | null, fieldKey
     if (val !== undefined && val !== null && String(val).trim() !== '') return String(val)
   }
   return '-'
+}
+
+function pp6ActivityOverall(activityRow: Record<string, unknown> | null, activeActivities: Array<{ field_key: string }>): string {
+  if (!activityRow) return '-'
+  if (activeActivities.length > 0) {
+    const values = activeActivities
+      .map(act => pp6ActivityResult(activityRow, act.field_key))
+      .filter(val => val !== '-')
+    if (values.length === activeActivities.length) {
+      return values.every(val => val === 'ผ่าน') ? 'ผ่าน' : 'ไม่ผ่าน'
+    }
+    if (values.some(val => val === 'ไม่ผ่าน')) return 'ไม่ผ่าน'
+  }
+  return String(activityRow.overall_result || '-')
 }
 
 function pp6TermScore(data: ReportPayload, studentId: string, subjectId: string, term: 1 | 2) {
@@ -807,7 +835,7 @@ async function drawStudentPage(
     { label: 'การประเมินคุณลักษณะ', value: '', header: true },
     { label: 'ผลการประเมินคุณลักษณะอันพึงประสงค์', value: term === 1 ? '' : levelFromAverage(averageScore(characterRow, CHARACTER_KEYS)) },
     { label: 'ผลการประเมินการอ่าน คิด วิเคราะห์และเขียน', value: term === 1 ? '' : levelFromAverage(averageScore(readingRow, READING_KEYS)) },
-    { label: 'ผลการประเมินกิจกรรมพัฒนาผู้เรียน', value: term === 1 ? '' : String(activityRow?.overall_result || '-') },
+    { label: 'ผลการประเมินกิจกรรมพัฒนาผู้เรียน', value: term === 1 ? '' : pp6ActivityOverall(activityRow as Record<string, unknown> | null, activeActivities) },
   ]
 
   let sy = bottomTop
