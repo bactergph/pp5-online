@@ -449,8 +449,11 @@ function pp6AnnualScore(data: ReportPayload | null, studentId: string, subjectId
   const term2 = scoreForTerm(data, studentId, subjectId, 2)
   const term1 = scoreForTerm(data, studentId, subjectId, 1)
   const fallback = finalScoreForSubject(data, studentId, subjectId)
+  const summed = term1?.term_total != null && term2?.term_total != null
+    ? Math.round((Number(term1.term_total) + Number(term2.term_total)) * 100) / 100
+    : null
   return {
-    total: term2?.year_total ?? fallback?.year_total ?? term2?.term_total ?? term1?.term_total ?? null,
+    total: term2?.year_total ?? fallback?.year_total ?? summed ?? term2?.term_total ?? term1?.term_total ?? null,
     grade: numericGrade(term2 || fallback || term1),
   }
 }
@@ -3686,82 +3689,146 @@ function Pp6Page({
             </div>
 
             <table className="pp6-score-table">
-              <colgroup>
-                <col className="pp6-no-col" />
-                <col className="pp6-code-col" />
-                <col className="pp6-name-col" />
-                <col className="pp6-type-col" />
-                <col className="pp6-weight-col" />
-                <col className="pp6-score-col" />
-                <col className="pp6-grade-col" />
-                <col className="pp6-score-col" />
-                <col className="pp6-grade-col" />
-                <col className="pp6-score-col" />
-                <col className="pp6-grade-col" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th rowSpan={2}>ที่</th>
-                  <th rowSpan={2}>รหัสวิชา</th>
-                  <th rowSpan={2}>ชื่อวิชา</th>
-                  <th rowSpan={2}>ประเภท</th>
-                  <th rowSpan={2}>{showHours ? 'จำนวนชั่วโมง' : 'น้ำหนัก'}</th>
-                  <th colSpan={2}>ภาคเรียนที่ 1</th>
-                  <th colSpan={2}>ภาคเรียนที่ 2</th>
-                  <th colSpan={2}>ปีการศึกษา</th>
-                </tr>
-                <tr>
-                  <th>คะแนน</th>
-                  <th>เกรด</th>
-                  <th>คะแนน</th>
-                  <th>เกรด</th>
-                  <th>คะแนน</th>
-                  <th>เกรด</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paddedSubjects.map((subject, index) => {
-                  if (!subject) {
-                    return (
-                      <tr key={`empty-${index}`}>
-                        <td>{index + 1}</td>
-                        <td />
-                        <td />
-                        <td />
-                        <td />
-                        <td />
-                        <td className={term === 1 && !showGrade ? 'pp6-muted-cell' : undefined} />
-                        <td className={term === 1 ? 'pp6-muted-cell' : undefined} />
-                        <td className={term === 1 ? 'pp6-muted-cell' : undefined} />
-                        <td className={term === 1 ? 'pp6-muted-cell' : undefined} />
-                        <td className={term === 1 ? 'pp6-muted-cell' : undefined} />
-                      </tr>
-                    )
-                  }
-                  const term1 = pp6TermScore(data, student.id, subject.class_subject_id, 1)
-                  const term2 = pp6TermScore(data, student.id, subject.class_subject_id, 2)
-                  const annual = pp6AnnualScore(data, student.id, subject.class_subject_id)
-                  return (
-                    <tr key={subject.class_subject_id}>
-                      <td>{index + 1}</td>
-                      <td>{subject.subject.code}</td>
-                      <td className="text-left">{subject.subject.name}</td>
-                      <td>{pp6SubjectType(subject)}</td>
-                      <td>{formatPp6Number(pp6SubjectDisplayUnit(subject, showHours))}</td>
-                      <td>{formatPp6Number(term1.total)}</td>
-                      <td className={term === 1 && !showGrade ? 'pp6-muted-cell' : undefined}>{term !== 1 || showGrade ? formatPp6Number(term1.grade, 1) : ''}</td>
-                      <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(term2.total)}</td>
-                      <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(term2.grade, 1)}</td>
-                      <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(annual.total)}</td>
-                      <td className={term === 1 ? 'pp6-muted-cell' : undefined}>{term === 1 ? '' : formatPp6Number(annual.grade, 1)}</td>
+              {term !== 1 ? (
+                <>
+                  <colgroup>
+                    <col className="pp6-no-col" />
+                    <col className="pp6-code-col" />
+                    <col className="pp6-name-col" />
+                    <col className="pp6-type-col" />
+                    <col className="pp6-weight-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-grade-col" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>ที่</th>
+                      <th>รหัสวิชา</th>
+                      <th>ชื่อวิชา</th>
+                      <th>ประเภท</th>
+                      <th>{showHours ? <>จำนวน<br />ชม.</> : 'น้ำหนัก'}</th>
+                      <th>ภาคเรียนที่ 1<br />คะแนน</th>
+                      <th>ภาคเรียนที่ 2<br />คะแนน</th>
+                      <th>รวม</th>
+                      <th>เกรด</th>
                     </tr>
-                  )
-                })}
-              </tbody>
+                  </thead>
+                  <tbody>
+                    {paddedSubjects.map((subject, index) => {
+                      if (!subject) {
+                        return (
+                          <tr key={`empty-${index}`}>
+                            <td>{index + 1}</td>
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                          </tr>
+                        )
+                      }
+                      const term1 = pp6TermScore(data, student.id, subject.class_subject_id, 1)
+                      const term2 = pp6TermScore(data, student.id, subject.class_subject_id, 2)
+                      const annual = pp6AnnualScore(data, student.id, subject.class_subject_id)
+                      return (
+                        <tr key={subject.class_subject_id}>
+                          <td>{index + 1}</td>
+                          <td>{subject.subject.code}</td>
+                          <td className="text-left">{subject.subject.name}</td>
+                          <td>{pp6SubjectType(subject)}</td>
+                          <td>{formatPp6Number(pp6SubjectDisplayUnit(subject, showHours))}</td>
+                          <td>{formatPp6Number(term1.total)}</td>
+                          <td>{formatPp6Number(term2.total)}</td>
+                          <td>{formatPp6Number(annual.total)}</td>
+                          <td>{formatPp6Number(annual.grade, 1)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </>
+              ) : (
+                <>
+                  <colgroup>
+                    <col className="pp6-no-col" />
+                    <col className="pp6-code-col" />
+                    <col className="pp6-name-col" />
+                    <col className="pp6-type-col" />
+                    <col className="pp6-weight-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-grade-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-grade-col" />
+                    <col className="pp6-score-col" />
+                    <col className="pp6-grade-col" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th rowSpan={2}>ที่</th>
+                      <th rowSpan={2}>รหัสวิชา</th>
+                      <th rowSpan={2}>ชื่อวิชา</th>
+                      <th rowSpan={2}>ประเภท</th>
+                      <th rowSpan={2}>{showHours ? <>จำนวน<br />ชม.</> : 'น้ำหนัก'}</th>
+                      <th colSpan={2}>ภาคเรียนที่ 1</th>
+                      <th colSpan={2}>ภาคเรียนที่ 2</th>
+                      <th colSpan={2}>ปีการศึกษา</th>
+                    </tr>
+                    <tr>
+                      <th>คะแนน</th>
+                      <th>เกรด</th>
+                      <th>คะแนน</th>
+                      <th>เกรด</th>
+                      <th>คะแนน</th>
+                      <th>เกรด</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paddedSubjects.map((subject, index) => {
+                      if (!subject) {
+                        return (
+                          <tr key={`empty-${index}`}>
+                            <td>{index + 1}</td>
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td />
+                            <td className={!showGrade ? 'pp6-muted-cell' : undefined} />
+                            <td className="pp6-muted-cell" />
+                            <td className="pp6-muted-cell" />
+                            <td className="pp6-muted-cell" />
+                            <td className="pp6-muted-cell" />
+                          </tr>
+                        )
+                      }
+                      const term1 = pp6TermScore(data, student.id, subject.class_subject_id, 1)
+                      return (
+                        <tr key={subject.class_subject_id}>
+                          <td>{index + 1}</td>
+                          <td>{subject.subject.code}</td>
+                          <td className="text-left">{subject.subject.name}</td>
+                          <td>{pp6SubjectType(subject)}</td>
+                          <td>{formatPp6Number(pp6SubjectDisplayUnit(subject, showHours))}</td>
+                          <td>{formatPp6Number(term1.total)}</td>
+                          <td className={!showGrade ? 'pp6-muted-cell' : undefined}>{showGrade ? formatPp6Number(term1.grade, 1) : ''}</td>
+                          <td className="pp6-muted-cell" />
+                          <td className="pp6-muted-cell" />
+                          <td className="pp6-muted-cell" />
+                          <td className="pp6-muted-cell" />
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </>
+              )}
             </table>
 
             {ranked && term === 1 && (
-              <div className="pp6-gpa-line">
+              <div className="pp6-gpa-line" style={{ textAlign: 'right' }}>
                 <b>ได้อันดับที่ {rankMap.get(student.id) || '-'} ของห้อง</b>
               </div>
             )}
@@ -3793,9 +3860,9 @@ function Pp6Page({
             </table>
 
             {term !== 1 && (
-              <div className="pp6-gpa-line">
-                ผลการเรียนเฉลี่ย (GPA) <b>{gpa === null ? '-' : gpa.toFixed(2)}</b>
-                {ranked && <span> ได้อันดับที่ <b>{rankMap.get(student.id) || '-'}</b> ของห้อง</span>}
+              <div className="pp6-gpa-line" style={ranked ? { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } : undefined}>
+                <span>ผลการเรียนเฉลี่ย (GPA) <b>{gpa === null ? '-' : gpa.toFixed(2)}</b></span>
+                {ranked && <span>ได้อันดับที่ <b>{rankMap.get(student.id) || '-'}</b> ของห้อง</span>}
               </div>
             )}
 
@@ -3815,7 +3882,7 @@ function Pp6Page({
                 </tbody>
               </table>
 
-              <div className="pp6-signatures">
+              <div className="pp6-signatures" style={showViceDirector ? { gap: '20px' } : undefined}>
                 {(() => {
                   const teachers = homeroomTeacherNames(data?.classroom)
                   if (teachers.length >= 2) {

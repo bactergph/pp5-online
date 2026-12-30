@@ -38,7 +38,8 @@ const ACTIVITY_KEYS = ['guidance_result', 'scout_result', 'club_result', 'public
 const ACTIVITY_LABELS = ['แนะแนว', 'ลูกเสือ/เนตรนารี/ยุวกาชาติ', 'ชุมนุม', 'จิตอาสา']
 const ACTIVITY_HOURS_FALLBACK = [40, 40, 30, 10]
 
-const SCORE_COLS_MM = [7, 15, 48, 14, 9, 9, 8, 9, 8, 9, 8] as const
+const SCORE_COLS_MM = [7, 15, 45.5, 13.5, 12, 9, 8, 9, 8, 9, 8] as const
+const SCORE_COLS_ANNUAL_MM = [7, 15, 49, 13.5, 11.5, 15, 15, 9.5, 8.5] as const
 
 export type Pp6PdfOptions = {
   data: ReportPayload
@@ -164,8 +165,11 @@ function pp6AnnualScore(data: ReportPayload, studentId: string, subjectId: strin
   const term2 = scoreForTerm(data, studentId, subjectId, 2)
   const term1 = scoreForTerm(data, studentId, subjectId, 1)
   const fallback = finalScoreForSubject(data, studentId, subjectId)
+  const summed = term1?.term_total != null && term2?.term_total != null
+    ? Math.round((Number(term1.term_total) + Number(term2.term_total)) * 100) / 100
+    : null
   return {
-    total: term2?.year_total ?? fallback?.year_total ?? term2?.term_total ?? term1?.term_total ?? null,
+    total: term2?.year_total ?? fallback?.year_total ?? summed ?? term2?.term_total ?? term1?.term_total ?? null,
     grade: numericGrade(term2 || fallback || term1),
   }
 }
@@ -363,9 +367,22 @@ function drawCell(
   doc.setFontSize(fontSize)
   const pad = 0.8
   const maxW = Math.max(1, w - pad * 2)
-  const label = opts?.noFit ? (text || '') : fitText(doc, text, maxW)
   // กลางแนวตั้ง + nudge จาก layout (ค่าลบ = ขึ้น)
   const nudge = opts?.textNudgeMm ?? -0.85
+  const rawLines = (text || '').split('\n')
+  if (rawLines.length > 1) {
+    const lines = rawLines.map(line => (opts?.noFit ? line : fitText(doc, line, maxW)))
+    const lineStep = Math.min(h / (lines.length + 0.4), fontSize * 0.42)
+    const startY = y + h / 2 - ((lines.length - 1) * lineStep) / 2 + nudge * 0.5
+    lines.forEach((line, idx) => {
+      const ly = startY + idx * lineStep
+      if (align === 'left') doc.text(line, x + pad, ly, { baseline: 'middle' })
+      else if (align === 'right') doc.text(line, x + w - pad, ly, { baseline: 'middle', align: 'right' })
+      else doc.text(line, x + w / 2, ly, { baseline: 'middle', align: 'center' })
+    })
+    return
+  }
+  const label = opts?.noFit ? (text || '') : fitText(doc, text, maxW)
   const textY = y + h / 2 + nudge
   if (align === 'left') doc.text(label, x + pad, textY, { baseline: 'middle' })
   else if (align === 'right') doc.text(label, x + w - pad, textY, { baseline: 'middle', align: 'right' })
@@ -436,9 +453,9 @@ function tableLeft(layout: Pp6SectionLayout) {
   return (PAGE_W - tableWidth(layout)) / 2
 }
 
-function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, textNudgeMm: number, showHours: boolean) {
+function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, textNudgeMm: number, showHours: boolean, annualCompact: boolean) {
   const x0 = tableLeft(layout)
-  const cols = [...SCORE_COLS_MM]
+  const cols = annualCompact ? [...SCORE_COLS_ANNUAL_MM] : [...SCORE_COLS_MM]
   const totalW = cols.reduce((a, b) => a + b, 0)
   const scale = tableWidth(layout) / totalW
   const widths = cols.map(c => c * scale)
@@ -456,7 +473,15 @@ function drawScoreTableHeader(doc: jsPDF, layout: Pp6SectionLayout, y: number, t
   drawHeaderCell(x, y, widths[1], row1 + row2, 'รหัสวิชา'); x += widths[1]
   drawHeaderCell(x, y, widths[2], row1 + row2, 'ชื่อวิชา'); x += widths[2]
   drawHeaderCell(x, y, widths[3], row1 + row2, 'ประเภท'); x += widths[3]
-  drawHeaderCell(x, y, widths[4], row1 + row2, showHours ? 'จำนวนชั่วโมง' : 'น้ำหนัก'); x += widths[4]
+  drawHeaderCell(x, y, widths[4], row1 + row2, showHours ? 'จำนวน\nชม.' : 'น้ำหนัก'); x += widths[4]
+
+  if (annualCompact) {
+    drawHeaderCell(x, y, widths[5], row1 + row2, 'ภาคเรียนที่ 1\nคะแนน'); x += widths[5]
+    drawHeaderCell(x, y, widths[6], row1 + row2, 'ภาคเรียนที่ 2\nคะแนน'); x += widths[6]
+    drawHeaderCell(x, y, widths[7], row1 + row2, 'รวม'); x += widths[7]
+    drawHeaderCell(x, y, widths[8], row1 + row2, 'เกรด')
+    return { y: y + row1 + row2, widths, x0 }
+  }
 
   const g1 = widths[5] + widths[6]
   const g2 = widths[7] + widths[8]
@@ -594,7 +619,8 @@ async function drawStudentPage(
   y += (layout.studentLineHeightMm ?? 8) + (layout.afterStudentGapMm ?? layout.sectionGapMm)
 
   // score table
-  const header = drawScoreTableHeader(doc, layout, y, cellNudge, showHours)
+  const annualCompact = term !== 1
+  const header = drawScoreTableHeader(doc, layout, y, cellNudge, showHours, annualCompact)
   y = header.y
   const rowH = Math.max(px(layout.rowHeightPx), 5.2)
   const tableFont = ptFromCssPx(layout.fontTablePx)
@@ -606,7 +632,36 @@ async function drawStudentPage(
     const mutedTerm2 = term === 1
     let x = header.x0
     const cells: Array<{ text: string; align?: 'left' | 'center'; muted?: boolean; fontSize?: number }> = []
-    if (!subject) {
+    if (annualCompact) {
+      if (!subject) {
+        cells.push(
+          { text: String(index + 1) },
+          { text: '' },
+          { text: '', align: 'left' },
+          { text: '' },
+          { text: '' },
+          { text: '' },
+          { text: '' },
+          { text: '' },
+          { text: '' },
+        )
+      } else {
+        const term1 = pp6TermScore(data, student.id, subject.class_subject_id, 1)
+        const term2 = pp6TermScore(data, student.id, subject.class_subject_id, 2)
+        const annual = pp6AnnualScore(data, student.id, subject.class_subject_id)
+        cells.push(
+          { text: String(index + 1) },
+          { text: subject.subject.code || '' },
+          { text: subject.subject.name || '', align: 'left', fontSize: nameFont },
+          { text: pp6SubjectType(subject) },
+          { text: formatPp6Number(pp6SubjectDisplayUnit(subject, showHours)) },
+          { text: formatPp6Number(term1.total) },
+          { text: formatPp6Number(term2.total) },
+          { text: formatPp6Number(annual.total) },
+          { text: formatPp6Number(annual.grade, 1) },
+        )
+      }
+    } else if (!subject) {
       cells.push(
         { text: String(index + 1) },
         { text: '' },
@@ -656,8 +711,8 @@ async function drawStudentPage(
     doc.setFontSize(ptFromCssPx(layout.fontBasePx))
     setText(doc)
     y += layout.rankGapTopMm ?? 2
-    doc.text(`ได้อันดับที่ ${rankMap.get(student.id) || '-'} ของห้อง`, tableLeft(layout), y + 2.2, {
-      align: 'left',
+    doc.text(`ได้อันดับที่ ${rankMap.get(student.id) || '-'} ของห้อง`, tableLeft(layout) + tableWidth(layout), y + 2.2, {
+      align: 'right',
       baseline: 'middle',
     })
     y += 5 + (layout.rankGapBottomMm ?? 3)
@@ -718,9 +773,16 @@ async function drawStudentPage(
     doc.setFont('THSarabunNew', 'bold')
     doc.setFontSize(ptFromCssPx(layout.fontBasePx))
     setText(doc)
-    let gpaText = `ผลการเรียนเฉลี่ย (GPA) ${gpa === null ? '-' : gpa.toFixed(2)}`
-    if (ranked) gpaText += `  ได้อันดับที่ ${rankMap.get(student.id) || '-'} ของห้อง`
-    doc.text(gpaText, PAGE_W / 2, y + 3, { align: 'center', baseline: 'middle' })
+    const gpaText = `ผลการเรียนเฉลี่ย (GPA) ${gpa === null ? '-' : gpa.toFixed(2)}`
+    if (ranked) {
+      doc.text(gpaText, tableLeft(layout), y + 3, { align: 'left', baseline: 'middle' })
+      doc.text(`ได้อันดับที่ ${rankMap.get(student.id) || '-'} ของห้อง`, tableLeft(layout) + tableWidth(layout), y + 3, {
+        align: 'right',
+        baseline: 'middle',
+      })
+    } else {
+      doc.text(gpaText, PAGE_W / 2, y + 3, { align: 'center', baseline: 'middle' })
+    }
     y += 7
   }
 
@@ -761,11 +823,15 @@ async function drawStudentPage(
     sy += sumH
   })
 
-  // signatures
+  // signatures — เผื่อพื้นที่ว่างสำหรับลงลายมือชื่อจริงอย่างสะดวก
   const sigX = summaryX + summaryW + 4
   const sigW = PAGE_W - padX - sigX
   const sigTiers = showViceDirector ? 3 : 2
-  const sigBlockH = (sy - bottomTop) / sigTiers
+  const maxSigBottom = 297 - Math.max(6, layout.padBottomMm)
+  const targetSigAreaH = showViceDirector
+    ? Math.min(68, Math.max(sy - bottomTop, maxSigBottom - bottomTop))
+    : Math.max(sy - bottomTop, 46)
+  const sigBlockH = targetSigAreaH / sigTiers
   const drawSign = async (
     blockY: number,
     sigUrl: string | null,
@@ -774,7 +840,7 @@ async function drawStudentPage(
     boxX = sigX,
     boxW = sigW,
   ) => {
-    const imgH = showViceDirector ? 7.2 : 10
+    const imgH = showViceDirector ? Math.min(11.5, Math.max(9.5, sigBlockH - 10.5)) : 11
     const imgW = Math.min(26, Math.max(16, boxW - 8))
     if (sigUrl) {
       try {
@@ -791,8 +857,8 @@ async function drawStudentPage(
     const sigFont = ptFromCssPx(showViceDirector ? 14.5 : 16)
     doc.setFontSize(sigFont)
     const nameText = fitText(doc, `(${name})`, boxW - 2)
-    const nameOffset = showViceDirector ? 3.5 : 4.2
-    const lineStep = showViceDirector ? 3.4 : 4
+    const nameOffset = showViceDirector ? 3.6 : 4.2
+    const lineStep = showViceDirector ? 3.5 : 4
     doc.text(nameText, boxX + boxW / 2, blockY + imgH + nameOffset, { align: 'center' })
     lines.forEach((line, i) => {
       doc.text(fitText(doc, line, boxW + 2), boxX + boxW / 2, blockY + imgH + nameOffset + lineStep + i * lineStep, { align: 'center' })
